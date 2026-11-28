@@ -289,7 +289,7 @@ test('Lumi creates a summary, a presentation and a podcast from a lesson (mocked
 
 test('Moodle: wrong password refused, then courses and deadlines imported once', async () => {
   await go('more');
-  await page.getByRole('button', { name: 'חיבור', exact: true }).click();
+  await page.getByRole('button', { name: 'חיבור ל-Moodle', exact: true }).click();
   await page.getByLabel('כתובת האתר').fill('https://moodle.example.ac.il');
   await page.getByLabel('שם משתמש').fill('student');
   await page.getByLabel('סיסמה').fill('wrong');
@@ -303,7 +303,7 @@ test('Moodle: wrong password refused, then courses and deadlines imported once',
   await page.waitForTimeout(200);
   assert.match(await page.locator('#status').innerText(), /יובאו 1 קורסים ו-1 מטלות/);
   assert.match(await main().innerText(), /Moodle לבדיקה/);
-  await page.getByRole('button', { name: 'סנכרון', exact: true }).click();
+  await page.getByRole('button', { name: 'סנכרון מ-Moodle', exact: true }).click();
   await page.locator('#editor-title', { hasText: 'ייבוא מ-' }).waitFor();
   await page.getByRole('button', { name: 'ייבוא הנבחרים' }).click();
   await page.waitForTimeout(200);
@@ -336,7 +336,7 @@ test('Google account sync: a second device receives the data, edits flow back, c
   await p2.locator('main', { hasText: 'סטטיסטיקה' }).waitFor();
   // phone adds a course; laptop pulls it
   await p2.evaluate(() => { location.hash = 'home'; });
-  await p2.getByRole('button', { name: 'קורס', exact: true }).click();
+  await p2.getByRole('button', { name: 'הוספת קורס', exact: true }).click();
   await p2.getByLabel('שם הקורס').fill('קורס מהטלפון');
   await p2.locator('#editor-submit').click();
   await p2.waitForFunction(() => JSON.parse(localStorage.getItem('studyflow-sync')).dirty === false, null, { timeout: 10000 });
@@ -347,7 +347,7 @@ test('Google account sync: a second device receives the data, edits flow back, c
   assert.match(await main().innerText(), /קורס מהטלפון/);
   // both change; the laptop gets a conflict dialog
   await p2.evaluate(() => { location.hash = 'home'; });
-  await p2.getByRole('button', { name: 'קורס', exact: true }).click();
+  await p2.getByRole('button', { name: 'הוספת קורס', exact: true }).click();
   await p2.getByLabel('שם הקורס').fill('עוד מהטלפון');
   await p2.locator('#editor-submit').click();
   await p2.waitForFunction(() => JSON.parse(localStorage.getItem('studyflow-sync')).dirty === false, null, { timeout: 10000 });
@@ -372,7 +372,7 @@ test('backup export, delete everything, import restores it', async () => {
   assert.equal(JSON.stringify(backup).includes('test-code'), false, 'AI code is never in backups');
   assert.equal(JSON.stringify(backup).includes('mocktoken'), false, 'Moodle token is never in backups');
   assert.equal(/"session"|studyflow-sync/.test(JSON.stringify(backup)), false, 'account session is never in backups');
-  const [ics] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'ייצוא', exact: true }).click()]);
+  const [ics] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'ייצוא קובץ יומן ICS', exact: true }).click()]);
   assert.match(await readFile(await ics.path(), 'utf8'), /BEGIN:VCALENDAR/);
 
   await page.getByRole('button', { name: 'מחיקת כל הנתונים' }).click();

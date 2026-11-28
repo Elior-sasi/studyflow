@@ -376,3 +376,10 @@ html.reduce-motion .rec-dot { animation: none; }
 @media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
 .rec-live { white-space: pre-wrap; overflow-wrap: anywhere; }
 button.big { min-height: 56px; font-size: 1.1rem; padding-inline: 1.4rem; }
+
+/* Hebrew file picker (the native input sits transparently on top) */
+.file-pick { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; max-width: 100%; min-height: 48px; margin: .3rem 0 .6rem; }
+.file-pick input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; z-index: 1; }
+.file-pick .file-btn { flex: 0 1 auto; max-width: 100%; display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--glass-border); background: var(--glass); font-weight: 600; }
+.file-pick .file-name { color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
+.file-pick:focus-within .file-btn { outline: 3px solid var(--focus, var(--accent)); outline-offset: 2px; }

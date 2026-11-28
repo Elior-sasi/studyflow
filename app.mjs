@@ -1462,3 +1462,22 @@ if ('serviceWorker' in navigator) {
   }).catch(() => {});
 }
 $('reload').onclick = () => location.reload();
+
+// Native file pickers show the browser's own language ("Choose File"). Wrap each one in a Hebrew button-like
+// control. The real input stays on top (transparent), so taps, keyboard and screen readers still use it.
+function enhanceFileInputs(root = document) {
+  for (const input of root.querySelectorAll('input[type=file]:not([data-enhanced])')) {
+    input.dataset.enhanced = '1';
+    const wrap = document.createElement('span');
+    wrap.className = 'file-pick';
+    input.replaceWith(wrap);
+    wrap.innerHTML = `<span class="file-btn" aria-hidden="true">${input.multiple ? 'בחירת קבצים' : 'בחירת קובץ'}</span><span class="file-name" aria-hidden="true">לא נבחר קובץ</span>`;
+    wrap.prepend(input);
+    input.addEventListener('change', () => {
+      const n = input.files?.length || 0;
+      wrap.querySelector('.file-name').textContent = !n ? 'לא נבחר קובץ' : n === 1 ? input.files[0].name : `${n} קבצים`;
+    });
+  }
+}
+new MutationObserver(() => enhanceFileInputs()).observe(document.body, { childList: true, subtree: true });
+enhanceFileInputs();
