@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.eliorsasi.studyflow",
+      "sha256_cert_fingerprints": [
+        "5A:43:22:34:47:98:B8:AD:28:E6:84:4E:C7:7C:37:91:7C:FE:B6:EB:A0:51:0C:8E:7E:D4:24:48:24:22:D4:BB"
+      ]
+    }
+  }
+]
