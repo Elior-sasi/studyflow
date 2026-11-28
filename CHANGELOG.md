@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 - 2026-11-28
+
+- **Automatic planning before exams** (spec area 8): proposes study sessions from the material that is left (about 2 minutes per unread card and per question not yet answered correctly), spread evenly over the days before each exam, within the daily goal and around manual items, with a final review the day before. Shown for approval first; replanning replaces only open automatic sessions. Reports a shortfall instead of overbooking. Optional "no study on Shabbat".
+- **Exam readiness** per course (area 9): coverage, questions practiced, last-answer correct, estimated work left and minutes planned before the exam. Recorded data only, explicitly not a grade forecast.
+- **Teach Lumi** (area 5): explain a lesson topic in your own words (typed or dictated); Lumi returns what was covered, what is missing, what contradicts the summary and a follow-up question, grounded only in that card.
+- **PDF import** (text layer) from a file or from Google Drive, via vendored pdf.js 4.10 (Apache-2.0), loaded only when importing. Larger lines become card headings; RTL lines are reordered and mirrored brackets fixed. Scanned PDFs are reported, not guessed.
+- Tab bar: drag a finger along it and the pill follows (HomeOn style).
+- Fix: editing a task kept losing its Moodle/Calendar link (`ext`).
+
 ## 0.5.2 - 2026-11-08
 
 - **Send to NotebookLM**: a lesson is saved as a Google Doc in a "StudyFlow" Drive folder (scope `drive.file`: only files the app creates); sending again updates the same doc, so NotebookLM can re-sync it. NotebookLM has no public API, so it is added there as a Drive source.

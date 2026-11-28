@@ -3,7 +3,7 @@ import * as M from './model.mjs';
 import { esc, speechText, diffWords, diffHTML, diffStats, retrieve } from './content.mjs';
 import { icon } from './icons.mjs';
 import * as V from './views.mjs';
-import { pptxToMarkdown } from './importers.mjs';
+import { pptxToMarkdown, pdfToMarkdown } from './importers.mjs';
 import * as C from './cloud.mjs';
 
 // Handle a Google sign-in redirect before anything reads the URL hash.
@@ -254,8 +254,8 @@ function editNote(courseId, id, prefill = null) {
     `<label for="f-title">כותרת</label><input id="f-title" name="title" required maxlength="200" value="${esc(n?.title)}">
     <label for="f-text">תוכן הסיכום</label><textarea id="f-text" name="text" rows="12" required maxlength="200000" aria-describedby="text-hint">${esc(n?.text)}</textarea>
     <p class="hint" id="text-hint">שורה שמתחילה ב-"# " פותחת כרטיס חדש במצגת. "- " יוצר נקודה, ו-**טקסט** מודגש.</p>
-    <label for="note-import">או ייבוא מקובץ: מצגת PowerPoint, TXT או Markdown</label><input id="note-import" type="file" accept=".pptx,.txt,.md,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.presentationml.presentation">
-    <p class="hint">ממצגת PowerPoint נלקחים הכותרות, הנקודות והערות המרצה - כל שקופית הופכת לכרטיס. תמונות וגרפים לא מיובאים.</p>
+    <label for="note-import">או ייבוא מקובץ: PDF, מצגת PowerPoint, TXT או Markdown</label><input id="note-import" type="file" accept=".pdf,.pptx,.txt,.md,application/pdf,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.presentationml.presentation">
+    <p class="hint">ממצגת PowerPoint נלקחים הכותרות, הנקודות והערות המרצה - כל שקופית הופכת לכרטיס. מ-PDF נלקח הטקסט, וכותרות גדולות פותחות כרטיס. תמונות וגרפים לא מיובאים, ו-PDF סרוק עדיין לא נתמך.</p>
     <input type="hidden" name="kind" id="f-kind-note" value="${esc(n?.kind || 'summary')}">`,
   f => {
     const v = { id: (existing && n.id) || M.uid(), courseId: f.get('courseId'), title: f.get('title').trim(), text: f.get('text').trim(), updatedAt: new Date().toISOString(), position: existing && n.text === f.get('text').trim() ? n.position : 0, kind: ['summary', 'slides', 'podcast', 'import'].includes(f.get('kind')) ? f.get('kind') : 'summary' };
@@ -1152,7 +1152,7 @@ async function drivePicker(token, courseId, query = '') {
     if (!file) throw Error('לא נבחר קובץ.');
     $('form-error').textContent = 'מוריד את הקובץ…';
     const c = await C.driveContent(token, file);
-    const text = c.kind === 'pptx' ? (await pptxToMarkdown(c.buffer)).markdown : c.text;
+    const text = c.kind === 'pptx' ? (await pptxToMarkdown(c.buffer)).markdown : c.kind === 'pdf' ? (await pdfToMarkdown(c.buffer)).markdown : c.text;
     if (!text.trim()) throw Error('הקובץ ריק או שלא נמצא בו טקסט.');
     setTimeout(() => editNote(courseId, '', { title: file.name.replace(/\.[^.]+$/, '').slice(0, 200), text: text.slice(0, 200000), kind: 'import' }), 0);
     return 'הקובץ נקרא. אפשר לבדוק את הטקסט לפני השמירה.';
@@ -1235,8 +1235,19 @@ document.addEventListener('change', async e => {
         status(`יובאו ${r.slides} שקופיות. אפשר לעבור על הטקסט לפני השמירה.`);
         return;
       }
+      if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
+        if (f.size > 60_000_000) throw Error('ה-PDF גדול מ-60 MB.');
+        $('form-error').textContent = 'קורא את ה-PDF…';
+        const r = await pdfToMarkdown(await f.arrayBuffer());
+        $('f-text').value = r.markdown;
+        $('f-kind-note').value = 'import';
+        if (!$('f-title').value) $('f-title').value = f.name.replace(/\.[^.]+$/, '');
+        $('form-error').textContent = '';
+        status(`יובאו ${r.pages} עמודים${r.truncated ? ' (רק 300 הראשונים)' : ''}. כדאי לעבור על הטקסט לפני השמירה - בקבצי PDF הסדר לפעמים משתבש.`);
+        return;
+      }
       if (f.size > 200_000) throw Error('הקובץ גדול מ-200 KB.');
-      if (!/\.(txt|md)$/i.test(f.name)) throw Error('יש לבחור מצגת PowerPoint, קובץ TXT או Markdown.');
+      if (!/\.(txt|md)$/i.test(f.name)) throw Error('יש לבחור מצגת PowerPoint, PDF, קובץ TXT או Markdown.');
       $('f-text').value = await f.text();
       if (!$('f-title').value) $('f-title').value = f.name.replace(/\.[^.]+$/, '');
       $('form-error').textContent = '';

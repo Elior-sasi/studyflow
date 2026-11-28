@@ -75,6 +75,7 @@ const DRIVE_TYPES = {
   'application/vnd.google-apps.document': 'Google Docs',
   'application/vnd.google-apps.presentation': 'Google Slides',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PowerPoint',
+  'application/pdf': 'PDF',
   'text/plain': 'טקסט', 'text/markdown': 'Markdown',
 };
 async function gfetch(url, token, init = {}) {
@@ -90,7 +91,7 @@ export async function driveList(token, query = '') {
   const j = await (await gfetch(url, token)).json();
   return (j.files || []).map(f => ({ ...f, typeLabel: DRIVE_TYPES[f.mimeType] || f.mimeType }));
 }
-/** Returns {kind:'text', text} or {kind:'pptx', buffer}. */
+/** Returns {kind:'text', text} or {kind:'pptx'|'pdf', buffer}. */
 export async function driveContent(token, file) {
   const base = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}`;
   if (file.mimeType === 'application/vnd.google-apps.document') {
@@ -100,6 +101,7 @@ export async function driveContent(token, file) {
   if (file.mimeType === 'application/vnd.google-apps.presentation') return { kind: 'pptx', buffer: await (await gfetch(base + '/export?mimeType=' + encodeURIComponent('application/vnd.openxmlformats-officedocument.presentationml.presentation'), token)).arrayBuffer() };
   if (Number(file.size) > 60_000_000) throw Error('הקובץ גדול מדי.');
   const r = await gfetch(base + '?alt=media', token);
+  if (file.mimeType === 'application/pdf') return { kind: 'pdf', buffer: await r.arrayBuffer() };
   return file.mimeType.includes('presentationml') ? { kind: 'pptx', buffer: await r.arrayBuffer() } : { kind: 'text', text: await r.text() };
 }
 

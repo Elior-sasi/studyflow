@@ -82,3 +82,74 @@ export async function pptxToMarkdown(buffer) {
   }
   return { markdown: parts.join('\n\n').trim(), slides: slides.length };
 }
+
+// ---------- PDF (text layer) ----------
+// pdf.js (Apache-2.0, vendored in vendor/pdfjs) is loaded only when a PDF is imported.
+const HEB = /[֐-׿]/g, LAT = /[A-Za-z]/g;
+const count = (s, re) => (s.match(re) || []).length;
+
+/** Group pdf.js text items into lines and order each line by its reading direction. Exported for tests. */
+export function pdfLines(items) {
+  const rows = [];
+  for (const it of items) {
+    if (!it.str || !it.str.trim()) continue;
+    const y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || 10;
+    let row = rows.find(r => Math.abs(r.y - y) < h * 0.5);
+    if (!row) rows.push(row = { y, h, items: [] });
+    row.h = Math.max(row.h, h);
+    row.items.push({ x: it.transform[4], str: it.str });
+  }
+  rows.sort((a, b) => b.y - a.y);
+  return rows.map(r => {
+    const all = r.items.map(i => i.str).join('');
+    const heb = count(all, HEB), rtl = heb > 0 && heb * 2 >= count(all, LAT);
+    r.items.sort((a, b) => rtl ? b.x - a.x : a.x - b.x);
+    // In right-to-left lines, a bracket drawn on its own is the mirrored glyph: flip it back to reading order.
+    const MIRROR = { '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '<': '>', '>': '<' };
+    let text = '';
+    for (const i of r.items) {
+      const str = rtl && /^[\s()[\]{}<>]+$/.test(i.str) ? i.str.replace(/[()[\]{}<>]/g, ch => MIRROR[ch]) : i.str;
+      text += (text && !/\s$/.test(text) && !/^\s/.test(str) ? ' ' : '') + str;
+    }
+    text = text.replace(/\s+/g, ' ').replace(/([([{])\s+/g, '$1').replace(/\s+([)\]}])/g, '$1').trim();
+    return { text, size: r.h };
+  }).filter(l => l.text);
+}
+
+/** Lines of one page to markdown: larger text becomes a "# " heading that opens a card. */
+export function pdfPageToMarkdown(lines, pageNo) {
+  if (!lines.length) return '';
+  // Body size = the size that carries the most text on the page.
+  const weight = new Map();
+  for (const l of lines) { const k = Math.round(l.size * 2) / 2; weight.set(k, (weight.get(k) || 0) + l.text.length); }
+  const body = [...weight].sort((a, b) => b[1] - a[1])[0][0];
+  const out = [];
+  let titled = false;
+  for (const l of lines) {
+    if (l.size >= body * 1.25 && l.text.length <= 120) { out.push('', '# ' + l.text); titled = true; }
+    else out.push(/^[•●▪◦\-–]\s*/.test(l.text) ? '- ' + l.text.replace(/^[•●▪◦\-–]\s*/, '') : l.text);
+  }
+  if (!titled) out.unshift(`# עמוד ${pageNo}`);
+  return out.join('\n').trim();
+}
+
+export async function pdfToMarkdown(buffer, { maxPages = 300 } = {}) {
+  const pdfjs = await import('./vendor/pdfjs/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
+  let doc;
+  try { doc = await pdfjs.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false, disableFontFace: true, useSystemFonts: false }).promise; }
+  catch (e) { throw Error(e?.name === 'PasswordException' ? 'ה-PDF מוגן בסיסמה. צריך לפתוח אותו ולשמור עותק בלי סיסמה.' : 'הקובץ אינו PDF תקין.'); }
+  const pages = Math.min(doc.numPages, maxPages), parts = [];
+  let chars = 0;
+  for (let p = 1; p <= pages; p++) {
+    const page = await doc.getPage(p);
+    const tc = await page.getTextContent();
+    const md = pdfPageToMarkdown(pdfLines(tc.items), p);
+    chars += md.length;
+    if (md) parts.push(md);
+    page.cleanup();
+  }
+  await doc.destroy();
+  if (chars < 30) throw Error('לא נמצא טקסט ב-PDF. כנראה שהוא סרוק (תמונות של עמודים), ואין עדיין זיהוי טקסט מתמונות.');
+  return { markdown: parts.join('\n\n').slice(0, 200000), pages, truncated: doc.numPages > maxPages };
+}

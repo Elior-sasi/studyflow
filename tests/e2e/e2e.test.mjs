@@ -212,6 +212,20 @@ test('AI proposals never overwrite without approval', async () => {
   assert.match(await page.locator('#status').innerText(), /1 שאלות נוספו/);
 });
 
+test('PDF import becomes lesson cards', async () => {
+  await go('courses');
+  await page.getByRole('button', { name: 'הכל' }).click();
+  await page.locator('a.row-link', { hasText: 'סטטיסטיקה' }).first().click();
+  await page.getByRole('button', { name: 'סיכום' }).first().click();
+  await page.locator('#note-import').setInputFiles(new URL('../fixtures/sample.pdf', import.meta.url).pathname);
+  await page.waitForFunction(() => document.getElementById('f-text').value.includes('# משפט הגבול המרכזי'), null, { timeout: 15000 });
+  assert.match(await page.locator('#f-text').inputValue(), /סטיית תקן \(Standard Deviation\)/);
+  await page.getByLabel('כותרת').fill('PDF בדיקה');
+  await save();
+  await page.waitForURL(/#lesson\//);
+  assert.match(await main().innerText(), /כרטיס 1 מתוך 2/);
+});
+
 test('PowerPoint import, PowerPoint export and print view', async () => {
   await go('courses');
   await page.getByRole('button', { name: 'הכל' }).click();
