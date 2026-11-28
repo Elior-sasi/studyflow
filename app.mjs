@@ -499,7 +499,7 @@ async function aiOrLocal(body, local) {
 }
 async function callLumi(body, code = aiCode()) {
   if (!navigator.onLine) throw Error('אין חיבור לרשת. לומי AI זמין רק כשיש אינטרנט.');
-  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), FAST_MODES.includes(body.mode) ? 45_000 : 125_000);
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), body.mode === 'chat' || body.mode === 'ping' ? 45_000 : FAST_MODES.includes(body.mode) ? 65_000 : 125_000);
   let r;
   try {
     r = await fetch('/api/lumi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, code, address: state.settings.address }), signal: ctrl.signal });

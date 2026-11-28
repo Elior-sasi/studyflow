@@ -228,10 +228,11 @@ export function createHandler({ env, fetchImpl, now = () => Date.now() }) {
       if (body.mode === 'ping') return json(200, { ok: true });
 
       const req = buildRequest(body);
-      const wantsJSON = body.mode === 'questions' || body.mode === 'slides' || body.mode === 'teach';
+      // Gemini's strict JSON mode is much slower; short JSON answers are parsed from plain text instead.
+      const wantsJSON = body.mode === 'slides';
       const started = Date.now();
       // Short requests give up early so the app can fall back to on-device help instead of waiting.
-      const budget = ['chat', 'teach', 'questions'].includes(body.mode) ? 35_000 : 110_000;
+      const budget = body.mode === 'chat' ? 35_000 : ['teach', 'questions'].includes(body.mode) ? 55_000 : 110_000;
       // Try each configured provider in turn; a busy, failing or slow provider hands over to the next one.
       const attempt = async provider => {
         const controller = new AbortController();
