@@ -23,6 +23,7 @@ const fakeProvider = async (url, init) => {
   const user = body.messages.at(-1).content;
   let text;
   if (/"slides"/.test(body.system)) text = '{"slides":[{"title":"פתיחה (בדיקה)","bullets":["נקודה ראשונה","נקודה שנייה"],"notes":"הערה"},{"title":"סיכום","bullets":["סוף"]}]}';
+  else if (/ללמד את לומי/.test(body.system)) text = /שגוי/.test(user) ? '{"covered":["ההסבר מזכיר את צורת הפעמון"],"missing":[],"wrong":["ההתפלגות מוגדרת על ידי ממוצע וסטיית תקן, לא על ידי החציון"],"question":"מה שני הפרמטרים של ההתפלגות?"}' : '{"covered":["צורת פעמון (בדיקה)"],"missing":["ממוצע וסטיית תקן"],"wrong":[],"question":"מה מגדיר את ההתפלגות?"}';
   else if (/סיכום לימודי מסודר/.test(body.system)) text = '# נושא ראשון (בדיקה)\nהסבר קצר.\n- נקודה\n# מושגי מפתח\n- מושג: הגדרה';
   else if (/פודקאסט/.test(body.system)) text = '# פתיחה\nשלום וברוכים הבאים לפרק בדיקה.\n# סיכום\nזה הכול להיום.';
   else if (/<summary>/.test(user)) text = user.replace(/[\s\S]*<summary>\n|\n<\/summary>[\s\S]*/g, '').replace('מתקרבים', 'מתקרבים בקירוב') + '\n- נוסף סיכום קצר (תשובת בדיקה)';

@@ -74,6 +74,7 @@ const ui = {
   ai: { configured: null, verified: false, reason: '' },
   speech: { noteId: null, playing: false, error: '' },
   voice: { on: false, heard: '', error: '' },
+  teach: { noteId: '', card: '', text: '', busy: false, feedback: null, forCard: '', error: '', via: '', dictating: false },
 };
 let session = null;
 let toastTimer = 0;
@@ -194,7 +195,8 @@ function syncLesson(r) {
   const n = state.notes.find(x => x.id === r.id);
   if (!n) return;
   if (ui.lessonNote !== n.id) {
-    ui.lessonNote = n.id; ui.lessonTab = 'slides'; ui.quiz = null;
+    ui.lessonNote = n.id; ui.lessonTab = 'slides'; ui.quiz = null; stopDictation();
+    ui.teach = { noteId: n.id, card: '', text: '', busy: false, feedback: null, forCard: '', error: '', via: '', dictating: false };
     ui.card = r.extra !== '' && Number.isInteger(+r.extra) ? +r.extra : n.position;
     stopSpeech();
   }
@@ -747,6 +749,45 @@ const actions = {
       return `${picks.length} שאלות נוספו למאגר.`;
     }, { submitLabel: 'הוספת השאלות שנבחרו' });
   },
+  'teach-check': async id => {
+    const L = currentLesson();
+    if (!L || L.n.id !== id || ui.teach.busy) return;
+    stopDictation();
+    const text = ($('teach-text')?.value ?? ui.teach.text).trim();
+    ui.teach.text = text;
+    const card = L.cards.find(c => c.id === ($('teach-card')?.value || ui.teach.card)) || L.cards[ui.card];
+    if (text.length < 10) { ui.teach.error = 'ההסבר קצר מדי. כתבו לפחות משפט אחד.'; render(); $('teach-text')?.focus(); return; }
+    ui.teach = { ...ui.teach, card: card.id, busy: true, error: '', feedback: null };
+    render();
+    try {
+      const j = await callLumi({ mode: 'teach', title: (card.title || L.n.title).slice(0, 200), text: ((card.title ? card.title + '\n' : '') + card.body).slice(0, 8000), explanation: text });
+      ui.teach = { ...ui.teach, busy: false, feedback: j.feedback, forCard: card.id, via: j.via || '' };
+      const f = j.feedback;
+      status(!f.missing.length && !f.wrong.length ? 'לומי בדק: ההסבר מלא.' : `לומי בדק: ${f.missing.length} חסרים, ${f.wrong.length} לתיקון.`);
+    } catch (err) { ui.teach = { ...ui.teach, busy: false, error: err.message }; }
+    render();
+  },
+  'teach-clear': () => { stopDictation(); ui.teach = { ...ui.teach, text: '', feedback: null, error: '' }; render(); $('teach-text')?.focus(); },
+  'teach-dictate': () => {
+    if (ui.teach.dictating) { stopDictation(); render(); return; }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { ui.teach.error = 'הדפדפן הזה לא תומך בהכתבה. אפשר להשתמש במיקרופון של המקלדת.'; render(); return; }
+    if (ui.voice.on) stopVoice();
+    dictation = new SR();
+    dictation.lang = 'he-IL'; dictation.continuous = true; dictation.interimResults = false;
+    dictation.onresult = e => {
+      const said = [...e.results].slice(e.resultIndex).filter(r => r.isFinal).map(r => r[0].transcript.trim()).join(' ');
+      if (!said) return;
+      ui.teach.text = (($('teach-text')?.value ?? ui.teach.text).trim() + ' ' + said).trim().slice(0, 4000);
+      const el = $('teach-text'); if (el) el.value = ui.teach.text;
+    };
+    dictation.onerror = e => { if (e.error === 'no-speech' || e.error === 'aborted') return; ui.teach.error = e.error === 'not-allowed' ? 'אין הרשאה למיקרופון.' : 'ההכתבה נעצרה.'; stopDictation(); render(); };
+    dictation.onend = () => { if (ui.teach.dictating) { stopDictation(); render(); } };
+    try { dictation.start(); } catch { ui.teach.error = 'לא ניתן להפעיל את המיקרופון.'; render(); return; }
+    ui.teach.text = $('teach-text')?.value ?? ui.teach.text;
+    ui.teach.dictating = true; ui.teach.error = '';
+    render(); status('מכתיב. מדברים, ואחר כך לוחצים על "עצירת הכתבה".');
+  },
   'font-step': n => { const v = Math.max(16, Math.min(40, state.settings.font + Number(n))); commit(d => { d.settings.font = v; }, { undo: false }); render(); status(`גודל טקסט: ${v}`); },
   'test-voice': () => {
     const v = heVoice();
@@ -921,6 +962,8 @@ const VOICE = [
   [/הבא|קדימה|הלאה/, 'card-next'], [/הקודם|אחורה|חזור/, 'card-prev'], [/עצור|השהה|הפסק|שקט/, 'speech-pause'],
   [/הקרא|נגן|המשך|תקריא/, 'speech-play'], [/סמן|נקרא/, 'toggle-read'], [/מהר/, 'faster'], [/לאט/, 'slower'], [/סיום|סגור|די/, 'voice-stop'],
 ];
+let dictation = null;
+function stopDictation() { ui.teach.dictating = false; if (dictation) { const d = dictation; dictation = null; try { d.stop(); } catch {} } }
 function stopVoice() { if (rec) { ui.voice.on = false; try { rec.stop(); } catch {} rec = null; } }
 function toggleVoice() {
   if (ui.voice.on) { stopVoice(); render(); status('הפקודות הקוליות כבויות.'); return; }
@@ -1174,6 +1217,7 @@ document.addEventListener('change', async e => {
       return;
     }
     if (el.id === 'shabbat') { commit(d => { d.settings.shabbat = el.checked; }, { undo: false }); status(el.checked ? 'התכנון האוטומטי לא ישבץ לימוד בשבת.' : 'התכנון האוטומטי ישבץ גם בשבת.'); return; }
+    if (el.id === 'teach-card') { ui.teach.card = el.value; ui.teach.feedback = null; ui.teach.error = ''; return; }
     if (el.id === 'continuous') { commit(d => { d.settings.continuous = el.checked; }, { undo: false }); status(el.checked ? 'האזנה רציפה פועלת.' : 'האזנה רציפה כבויה.'); return; }
     if (el.id === 'lumi-scope') { ui.lumiScope = el.value; return; }
     if (el.id === 'backup-file') await importBackup(el.files[0]);
@@ -1208,6 +1252,7 @@ document.addEventListener('input', e => {
     render();
     $('search').focus(); $('search').setSelectionRange(pos, pos);
   }
+  if (e.target.id === 'teach-text') ui.teach.text = e.target.value;
   if (e.target.id === 'font-size') $('font-value').value = e.target.value + ' פיקסלים';
   if (e.target.id === 'f-proposed') { clearTimeout(diffTimer); diffTimer = setTimeout(refreshDiff, 350); }
 });
@@ -1215,7 +1260,7 @@ $('undo').onclick = () => act(undo);
 $('close-editor').onclick = closeEditor;
 $('cancel-editor').onclick = closeEditor;
 $('editor').addEventListener('close', () => { $('editor-submit').hidden = false; });
-window.addEventListener('hashchange', () => { stopSpeech(); if (route().name !== 'lesson') stopVoice(); if (route().name !== 'lesson') ui.lessonNote = ''; render(true); });
+window.addEventListener('hashchange', () => { stopSpeech(); if (route().name !== 'lesson') { stopVoice(); stopDictation(); } if (route().name !== 'lesson') ui.lessonNote = ''; render(true); });
 window.addEventListener('storage', e => {
   if (e.key !== KEY) return;
   try {

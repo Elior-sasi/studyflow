@@ -205,7 +205,7 @@ test('AI proposals never overwrite without approval', async () => {
   await page.locator('#diff ins').first().waitFor();
   await page.locator('#cancel-editor').click();
   assert.equal(await main().innerText(), before, 'rejecting keeps the original');
-  await page.getByRole('button', { name: 'שאלות', exact: true }).click();
+  await page.getByRole('button', { name: 'תרגול', exact: true }).click();
   await page.getByRole('button', { name: /לומי: הצעת שאלות/ }).click();
   await page.getByText('שאלת בדיקה').first().waitFor();
   await save();
@@ -256,6 +256,16 @@ test('Lumi creates a summary, a presentation and a podcast from a lesson (mocked
   assert.equal(await page.locator('#continuous').isChecked(), true);
   assert.equal(await page.getByRole('button', { name: /פקודות קוליות/ }).count(), 1);
   await axe('podcast lesson');
+  // Teach Lumi: explain a topic and get grounded feedback.
+  await page.getByRole('button', { name: 'תרגול', exact: true }).click();
+  await page.getByRole('button', { name: 'בדיקת ההסבר' }).click();
+  assert.match(await main().innerText(), /ההסבר קצר מדי/);
+  await page.getByLabel('ההסבר שלך').fill('זו התפלגות בצורת פעמון, ומה שמגדיר אותה הוא החציון - שגוי בכוונה');
+  await page.getByRole('button', { name: 'בדיקת ההסבר' }).click();
+  await page.waitForFunction(() => document.querySelector('main').innerText.includes('מה צריך לתקן'));
+  assert.match(await main().innerText(), /לא על ידי החציון/);
+  assert.match(await main().innerText(), /שאלת המשך/);
+  await axe('teach Lumi');
 });
 
 test('Moodle: wrong password refused, then courses and deadlines imported once', async () => {

@@ -203,15 +203,28 @@ export function lesson(st, ui, noteId) {
       <article class="card" aria-label="הסיכום המלא">${cards.map((cd, i) => `<h2 style="margin-top:${i ? '1.2rem' : 0}">${esc(cd.title || n.title)}</h2>${formatBody(cd.body)}`).join('')}</article>`;
   } else {
     const qs = st.questions.filter(q => q.courseId === n.courseId);
-    body = `${quizCard(st, ui)}
+    body = `${teachCard(n, cards, idx, ui)}${quizCard(st, ui)}
     <section class="card"><h2>שאלות חזרה בקורס</h2><p>${qs.length ? `${qs.length} שאלות · ${reviewQueue(st, n.courseId).length} ממתינות היום` : 'אין עדיין שאלות לקורס הזה.'}</p>
     <div class="actions">${qs.length ? btn(icon('repeat') + ' תרגול עכשיו', 'start-quiz', n.courseId, 'primary') : ''}${btn(icon('plus') + ' שאלה מהכרטיס', 'edit-question', n.courseId)}${ui.ai.verified ? btn(icon('sparkle') + ' לומי: הצעת שאלות מהכרטיס', 'ai-questions', n.id) : ''}</div></section>`;
   }
   const kindLabel = { slides: 'מצגת שלומי יצר', podcast: 'פודקאסט שלומי כתב', import: 'יובא מקובץ' }[n.kind];
   return `${head(`למידה - ${esc(c?.name || '')}`, { back: '#course/' + esc(n.courseId), sub: esc(n.title) + (kindLabel ? ` · <span class="badge">${kindLabel}</span>` : '') })}
-  ${seg('תצוגת השיעור', 'lesson-tab', [['slides', 'מצגת'], ['text', 'סיכום'], ['quiz', 'שאלות']], tab)}${body}${cards.length ? toolsCard(n, ui) : ''}`;
+  ${seg('תצוגת השיעור', 'lesson-tab', [['slides', 'מצגת'], ['text', 'סיכום'], ['quiz', 'תרגול']], tab)}${body}${cards.length ? toolsCard(n, ui) : ''}`;
 }
 
+function teachCard(n, cards, idx, ui) {
+  const t = ui.teach, pick = cards.find(c => c.id === t.card) || cards[idx];
+  const f = t.feedback && t.noteId === n.id && t.forCard === pick.id ? t.feedback : null;
+  const list = (title, items, cls = '') => items.length ? `<h3 class="small" style="margin:.7rem 0 .2rem">${title}</h3><ul class="${cls}">${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  return `<section class="card" aria-labelledby="teach-h"><h2 id="teach-h">למד את לומי</h2>
+  <p class="muted small">מסבירים במילים שלך נושא מהשיעור, ולומי בודק מה כיסית, מה חסר ומה צריך לתקן - רק לפי הסיכום. ככה רואים אם באמת הבנת.</p>
+  ${ui.ai.verified ? `<label for="teach-card">הנושא</label><select id="teach-card">${cards.map((c, i) => `<option value="${esc(c.id)}" ${c.id === pick.id ? 'selected' : ''}>${i + 1}. ${esc(c.title || n.title)}</option>`).join('')}</select>
+  <label for="teach-text">ההסבר שלך</label><textarea id="teach-text" rows="5" maxlength="4000" aria-describedby="teach-hint">${esc(t.text)}</textarea>
+  <p class="hint" id="teach-hint">לפחות משפט אחד. אפשר גם להכתיב בקול.</p>
+  <div class="actions">${btn(icon('sparkle') + (t.busy ? ' לומי בודק…' : ' בדיקת ההסבר'), 'teach-check', n.id, 'primary', t.busy ? 'disabled' : '')}${btn(icon('mic') + (t.dictating ? ' עצירת הכתבה' : ' הכתבה'), 'teach-dictate', '', '', `aria-pressed="${Boolean(t.dictating)}"`)}${t.text || f ? btn('ניקוי', 'teach-clear') : ''}</div>
+  <div aria-live="polite">${t.error ? `<p class="error">${esc(t.error)}</p>` : ''}${f ? `<div class="teach-result">${list('מה כיסית נכון', f.covered)}${list('מה חסר', f.missing)}${list('מה צריך לתקן', f.wrong, 'warn-text')}${f.question ? `<h3 class="small" style="margin:.7rem 0 .2rem">שאלת המשך</h3><p>${esc(f.question)}</p>` : ''}${!f.missing.length && !f.wrong.length ? '<p><b>ההסבר מלא לפי הסיכום.</b></p>' : ''}<p class="muted small">נבדק על ידי ${esc(t.via || 'לומי')} מול הכרטיס "${esc(pick.title || n.title)}".</p></div>` : ''}</div>`
+  : '<p>דורש את לומי AI. מזינים קוד גישה במסך "עוד", בחלק "לומי AI".</p>'}</section>`;
+}
 export function quizCard(st, ui) {
   const q = ui.quiz && st.questions.find(x => x.id === ui.quiz.id);
   if (!q) return '';

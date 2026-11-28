@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHandler, validateBody, parseQuestions, parseSlides, buildRequest, providerOf } from '../api/lumi.js';
+import { createHandler, validateBody, parseQuestions, parseSlides, parseTeach, buildRequest, providerOf } from '../api/lumi.js';
 
 const URL_ = 'https://studyflow.example/api/lumi';
 const post = (body, headers = {}) => new Request(URL_, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://studyflow.example', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
@@ -166,4 +166,17 @@ test('free fallback chain: busy Gemini hands over to Groq (OpenAI-compatible), k
   assert.equal((await (await allBusy.POST(post(chat(), ipHeader()))).json()).error, 'provider_busy');
   const onlyGroq = createHandler({ env: { GROQ_API_KEY: 'g', LUMI_ACCESS_CODE: 'c' }, fetchImpl: f });
   assert.equal((await (await onlyGroq.GET()).json()).provider, 'groq');
+});
+
+test('teach mode: validation, grounded prompt and strict parsing', () => {
+  const ok = { code: 'c', mode: 'teach', title: 'נורמלית', text: 'פעמון, ממוצע וסטיית תקן', explanation: 'זו התפלגות בצורת פעמון' };
+  assert.equal(validateBody(ok), true);
+  assert.equal(validateBody({ ...ok, explanation: 'קצר' }), false);
+  assert.equal(validateBody({ ...ok, text: '' }), false);
+  const req = buildRequest(ok);
+  assert.match(req.system, /רק מול הקטע/);
+  assert.match(req.messages[0].content, /<explanation>/);
+  assert.deepEqual(parseTeach('```{"covered":["א"],"missing":[],"wrong":["ב"],"question":"ג"}```'), { covered: ['א'], missing: [], wrong: ['ב'], question: 'ג' });
+  assert.equal(parseTeach('{"covered":[],"missing":[],"wrong":[]}'), null);
+  assert.equal(parseTeach('nope'), null);
 });
