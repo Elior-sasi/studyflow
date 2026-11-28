@@ -203,3 +203,8 @@ test('a hanging provider leaves time for the fallback, and ping can test one pro
     assert.equal((await h.POST(post({ code: env.LUMI_ACCESS_CODE, mode: 'chat', provider: 'nope', messages: [{ role: 'user', text: 'א' }], sources: [] }, ipHeader()))).status, 400);
   } finally { globalThis.setTimeout = realSet; }
 });
+
+test('answers use a regular hyphen and no bold in chat', async () => {
+  const h = createHandler({ env: { ...env, GROQ_API_KEY: 'q' }, fetchImpl: async () => new Response(JSON.stringify({ choices: [{ message: { content: '**דוגמה:** ממוצע – סכום — חלקי מספר' } }] }), { status: 200 }) });
+  assert.equal((await (await h.POST(post(chat(), ipHeader()))).json()).text, 'דוגמה: ממוצע - סכום - חלקי מספר');
+});

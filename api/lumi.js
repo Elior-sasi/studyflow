@@ -255,11 +255,13 @@ export function createHandler({ env, fetchImpl, now = () => Date.now() }) {
           if (r.status === 400 || r.status === 401 || r.status === 403) continue;
         }
         if (!r || !r.ok) return json(r?.status === 504 ? 504 : 502, { error: r?.status === 504 ? 'provider_unreachable' : r?.status === 429 || r?.status === 503 ? 'provider_busy' : 'provider_error', upstream: r?.status, detail: r?.detail || '' });
-        let out = r.text;
+        // House style: a regular hyphen, never an en or em dash; no Markdown bold in chat bubbles.
+        const tidy = t => { t = t.replace(/[\u2013\u2014]/g, '-'); return body.mode === 'chat' ? t.replace(/\*\*([^*\n]+)\*\*/g, '$1') : t; };
+        let out = tidy(r.text);
         // Guard against mixed-script glitches (Arabic letters inside Hebrew text): ask once more.
         if (/[\u0600-\u06FF]/.test(out)) {
           const again = await attempt(via);
-          if (again.ok && again.text && !/[\u0600-\u06FF]/.test(again.text)) out = again.text;
+          if (again.ok && again.text && !/[\u0600-\u06FF]/.test(again.text)) out = tidy(again.text);
         }
         const viaLabel = LABELS[via];
         if (!out) return json(502, { error: 'empty_response' });
