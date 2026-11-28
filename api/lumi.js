@@ -90,7 +90,7 @@ export function parseSlides(text) {
 export function validateBody(b) {
   if (!b || typeof b !== 'object' || !str(b.code, 200) || !['ping', 'chat', 'improve', 'questions', 'slides', 'podcast', 'summary', 'teach'].includes(b.mode)) return false;
   if (b.address !== undefined && !['m', 'f', 'n'].includes(b.address)) return false;
-  if (b.provider !== undefined && !(b.mode === 'ping' && Object.hasOwn(KEYS, b.provider))) return false;
+  if (b.provider !== undefined && !Object.hasOwn(KEYS, b.provider)) return false; // test one provider (still needs the access code)
   const okSources = s => Array.isArray(s) && s.length <= 8 && s.every(x => x && str(x.label, 200) && str(x.text, 3000));
   if (b.mode === 'chat') {
     if (!Array.isArray(b.messages) || !b.messages.length || b.messages.length > 12) return false;

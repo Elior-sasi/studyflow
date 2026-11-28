@@ -200,6 +200,6 @@ test('a hanging provider leaves time for the fallback, and ping can test one pro
     const p = await h.POST(post({ code: env.LUMI_ACCESS_CODE, mode: 'ping', provider: 'groq' }, ipHeader()));
     assert.equal(p.status, 200);
     assert.ok(seen.every(u => /groq/.test(u)));
-    assert.equal((await h.POST(post({ code: env.LUMI_ACCESS_CODE, mode: 'chat', provider: 'groq', messages: [{ role: 'user', text: 'א' }], sources: [] }, ipHeader()))).status, 400);
+    assert.equal((await h.POST(post({ code: env.LUMI_ACCESS_CODE, mode: 'chat', provider: 'nope', messages: [{ role: 'user', text: 'א' }], sources: [] }, ipHeader()))).status, 400);
   } finally { globalThis.setTimeout = realSet; }
 });
