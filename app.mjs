@@ -115,9 +115,42 @@ function route() {
 }
 const TITLES = { home: 'בית', lumi: 'לומי', courses: 'הקורסים שלי', course: 'קורס', lesson: 'שיעור', plan: 'התוכנית שלי', progress: 'ההתקדמות שלי', more: 'עוד', practice: 'תרגול', print: 'הדפסה' };
 
+// Slide a finger along the tab bar and the pill follows it, like HomeOn.
+const navDrag = { on: false, moved: false, x0: 0 };
+function navPos(x) {
+  const r = $('tabbar').getBoundingClientRect(), n = TABS.length;
+  return Math.min(n - 1, Math.max(0, (r.right - x) / (r.width / n) - 0.5));
+}
+function initNavDrag() {
+  const bar = $('tabbar');
+  bar.addEventListener('touchstart', e => { if (e.touches.length !== 1) return; navDrag.on = true; navDrag.moved = false; navDrag.x0 = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!navDrag.on) return;
+    const x = e.touches[0].clientX;
+    if (!navDrag.moved && Math.abs(x - navDrag.x0) < 6) return;
+    if (e.cancelable) e.preventDefault();
+    navDrag.moved = true; bar.classList.add('dragging');
+    const p = navPos(x), target = TABS[Math.round(p)][0];
+    bar.style.setProperty('--tab', p);
+    if (TAB_OF[route().name] !== target) { location.hash = '#' + target; try { navigator.vibrate && navigator.vibrate(8); } catch {} }
+  }, { passive: false });
+  const end = () => {
+    if (!navDrag.on) return;
+    navDrag.on = false; bar.classList.remove('dragging');
+    if (navDrag.moved) renderNav();
+  };
+  document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
+}
+
 function renderNav() {
   const current = TAB_OF[route().name];
-  $('tabbar').style.setProperty('--tab', Math.max(0, TABS.findIndex(t => t[0] === current)));
+  if (!navDrag.on) $('tabbar').style.setProperty('--tab', Math.max(0, TABS.findIndex(t => t[0] === current)));
+  const links = $('tabbar').querySelectorAll('a');
+  if (links.length === TABS.length) {
+    // Update in place: replacing the links mid-drag would orphan the touch.
+    links.forEach((a, i) => { if (TABS[i][0] === current) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    return;
+  }
   $('tabbar').innerHTML = `<ul>${TABS.map(([r, label, ic]) => `<li><a href="#${r}" ${r === current ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a></li>`).join('')}</ul>`;
 }
 
@@ -1186,6 +1219,7 @@ try { if (!locked && state.settings.font === 20 && !localStorage.getItem('sf-fon
 applySettings();
 $('toast').classList.add('idle');
 render(true);
+initNavDrag();
 aiInit();
 afterOAuth(oauthReturn).catch(report);
 if (C.session() && !oauthReturn) syncNow({});

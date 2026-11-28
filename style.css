@@ -300,6 +300,9 @@ body.high-contrast #tabbar { background: var(--bg); box-shadow: 0 0 0 2px var(--
 body.high-contrast #tabbar::before { background: var(--accent); box-shadow: none; }
 body.high-contrast #tabbar a { color: var(--text); }
 body.high-contrast #tabbar a[aria-current="page"] { color: var(--accent-ink); }
+#tabbar { touch-action: none; -webkit-user-select: none; user-select: none; }
+#tabbar.dragging::before { transition: none; transform: scale(1.06, 1.1); background: color-mix(in srgb, var(--accent) 32%, transparent); }
+#tabbar::before { transform-origin: center; }
 html.reduce-motion #tabbar::before { transition: none; }
 @media (prefers-reduced-motion: reduce) { #tabbar::before { transition: none; } }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { #tabbar { background: #1c1c1ef5; } }
