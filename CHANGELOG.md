@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1 - 2026-11-29
+
+- **Android APK** (`android/`, `.github/workflows/android.yml`): a Trusted Web Activity that opens the live app full screen in Chrome, so Google sign-in, microphone, notifications (delegation service) and storage behave as on the web. Built by GitHub Actions on every change under `android/`, signed with a key kept only in the Actions cache, published at `releases/download/android/StudyFlow.apk`; the key's fingerprint is added to `/.well-known/assetlinks.json` automatically.
+- Walkthrough fixes: explicit screen-reader names for short buttons, Hebrew file pickers, recording in the empty-course guide.
+
 ## 0.7.0 - 2026-11-29
 
 - **Lecture recording and transcription** (`recorder.mjs`, `api/media.js`): a consent checkbox is required; the microphone is recorded in independent 4-minute segments at 32 kbps, each sent to Groq Whisper (`whisper-large-v3`, Hebrew, course name as context) while recording continues, then dropped from memory. Live transcript, failed segments can be retried, screen kept awake (Wake Lock), interruption detected (call, background, lock). Saved as a lesson of kind `lecture`, one card per 8 minutes.
