@@ -4,6 +4,7 @@ import { esc, speechText, diffWords, diffHTML, diffStats, retrieve } from './con
 import { icon } from './icons.mjs';
 import * as V from './views.mjs';
 import { pptxToMarkdown, pdfToMarkdown } from './importers.mjs';
+import * as Local from './local.mjs';
 import * as C from './cloud.mjs';
 
 // Handle a Google sign-in redirect before anything reads the URL hash.
@@ -489,9 +490,16 @@ setInterval(updateTimer, 1000);
 // ---------- Lumi client ----------
 const AI_ERRORS = { not_configured: 'השרת לא הוגדר עם ספק AI.', unauthorized: 'קוד הגישה שגוי.', rate_limited: 'יותר מדי בקשות. כדאי לנסות שוב בעוד כמה דקות.', provider_busy: 'שירות ה-AI עמוס כרגע. כדאי לנסות שוב.', provider_error: 'שירות ה-AI החזיר שגיאה.', provider_unreachable: 'לא ניתן להגיע לשירות ה-AI.', invalid_request: 'הבקשה לא תקינה (ייתכן שהטקסט ארוך מדי).', too_large: 'הטקסט ארוך מדי לשליחה.', bad_format: 'התשובה של ה-AI לא הייתה בפורמט הצפוי.', empty_response: 'התקבלה תשובה ריקה.' };
 const aiCode = () => { try { return localStorage.getItem(AI_KEY) || ''; } catch { return ''; } };
+const FAST_MODES = ['ping', 'chat', 'teach', 'questions'];
+/** Use Lumi AI when it is connected; otherwise, or when it fails, the on-device helper. Returns [result, aiError]. */
+async function aiOrLocal(body, local) {
+  if (!ui.ai.verified) return [local(), ''];
+  try { return [await callLumi(body), '']; }
+  catch (e) { return [local(), e.message]; }
+}
 async function callLumi(body, code = aiCode()) {
   if (!navigator.onLine) throw Error('אין חיבור לרשת. לומי AI זמין רק כשיש אינטרנט.');
-  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 125_000);
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), FAST_MODES.includes(body.mode) ? 45_000 : 125_000);
   let r;
   try {
     r = await fetch('/api/lumi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, code, address: state.settings.address }), signal: ctrl.signal });
@@ -525,8 +533,13 @@ function lumiDocs() {
 }
 async function sendChat(text) {
   ui.chat.push({ mine: true, text });
+  const localReply = (why = '') => {
+    const found = retrieve(text, lumiDocs(), 4);
+    const studyQ = found.length && !/משימ|הגשה|דחוף|התקדמ|יעד/.test(text);
+    return { mine: false, local: true, text: (why ? `לומי AI לא ענה (${why}), אז עניתי מהמכשיר.\n` : '') + (studyQ ? Local.localAnswer(found) : M.lumiReply(state, text)), sources: studyQ ? found.slice(0, 2) : undefined };
+  };
   if (!ui.ai.verified) {
-    ui.chat.push({ mine: false, local: true, text: M.lumiReply(state, text) });
+    ui.chat.push(localReply());
     ui.chat = ui.chat.slice(-40);
     render();
     $('message')?.focus();
@@ -542,7 +555,7 @@ async function sendChat(text) {
     const j = await callLumi({ mode: 'chat', messages, sources: sources.map(s => ({ label: s.label, text: s.text.slice(0, 3000) })) });
     ui.chat.push({ mine: false, text: j.text, sources, via: j.via });
   } catch (e) {
-    ui.chat.push({ mine: false, error: true, text: e.message });
+    ui.chat.push(localReply(e.message));
   } finally {
     ui.lumiBusy = false;
     ui.chat = ui.chat.slice(-40);
@@ -739,10 +752,13 @@ const actions = {
   'ai-questions': async id => {
     const L = currentLesson();
     if (!L || L.n.id !== id) return;
-    const sources = L.cards.slice(ui.card, ui.card + 3).map(c => ({ label: `${L.n.title} · כרטיס ${c.index + 1}`, text: ((c.title ? c.title + '\n' : '') + c.body).slice(0, 3000) }));
-    status('לומי מנסח שאלות מהכרטיס…');
-    const j = await callLumi({ mode: 'questions', sources });
-    openEditor('שאלות שלומי הציע', `<p>אלה הצעות בלבד. מסמנים את השאלות שרוצים להוסיף למאגר, ואפשר לערוך אותן אחר כך.</p>${j.questions.map((q, i) => `<div class="item"><label class="check"><input type="checkbox" name="pick" value="${i}" checked> ${esc(q.prompt)}</label><p class="muted">תשובה: ${esc(q.answer)}</p></div>`).join('')}`, f => {
+    const near = L.cards.slice(ui.card, ui.card + 3);
+    const sources = near.map(c => ({ label: `${L.n.title} · כרטיס ${c.index + 1}`, text: ((c.title ? c.title + '\n' : '') + c.body).slice(0, 3000) }));
+    status(ui.ai.verified ? 'לומי מנסח שאלות מהכרטיס…' : 'מחפש בכרטיס הגדרות ומושגים מודגשים…');
+    const [j, err] = await aiOrLocal({ mode: 'questions', sources }, () => ({ questions: Local.localQuestions(near), local: true }));
+    if (!j.questions.length) throw Error('לא נמצאו בכרטיס הגדרות או מושגים מודגשים ליצירת שאלות. אפשר להוסיף שאלה בעצמך.');
+    const note = j.local ? `<p class="hint">${err ? 'לומי AI לא ענה (' + esc(err) + '), אז השאלות נבנו במכשיר: ' : 'נבנו במכשיר, בלי AI: '}מהגדרות ("מושג: הסבר") וממילים מודגשות בכרטיס.</p>` : '';
+    openEditor(j.local ? 'שאלות מהכרטיס' : 'שאלות שלומי הציע', `<p>אלה הצעות בלבד. מסמנים את השאלות שרוצים להוסיף למאגר, ואפשר לערוך אותן אחר כך.</p>${note}${j.questions.map((q, i) => `<div class="item"><label class="check"><input type="checkbox" name="pick" value="${i}" checked> ${esc(q.prompt)}</label><p class="muted">תשובה: ${esc(q.answer)}</p></div>`).join('')}`, f => {
       const picks = f.getAll('pick').map(Number);
       if (!picks.length) throw Error('לא נבחרו שאלות.');
       commit(d => { for (const i of picks) d.questions.push({ id: M.uid(), courseId: L.n.courseId, prompt: j.questions[i].prompt, answer: j.questions[i].answer }); });
@@ -760,8 +776,8 @@ const actions = {
     ui.teach = { ...ui.teach, card: card.id, busy: true, error: '', feedback: null };
     render();
     try {
-      const j = await callLumi({ mode: 'teach', title: (card.title || L.n.title).slice(0, 200), text: ((card.title ? card.title + '\n' : '') + card.body).slice(0, 8000), explanation: text });
-      ui.teach = { ...ui.teach, busy: false, feedback: j.feedback, forCard: card.id, via: j.via || '' };
+      const [j, err] = await aiOrLocal({ mode: 'teach', title: (card.title || L.n.title).slice(0, 200), text: ((card.title ? card.title + '\n' : '') + card.body).slice(0, 8000), explanation: text }, () => ({ feedback: Local.localTeach(card, text) }));
+      ui.teach = { ...ui.teach, busy: false, feedback: j.feedback, forCard: card.id, via: j.via || '', aiError: err };
       const f = j.feedback;
       status(!f.missing.length && !f.wrong.length ? 'לומי בדק: ההסבר מלא.' : `לומי בדק: ${f.missing.length} חסרים, ${f.wrong.length} לתיקון.`);
     } catch (err) { ui.teach = { ...ui.teach, busy: false, error: err.message }; }
@@ -807,12 +823,13 @@ const actions = {
   'ai-slides': async id => {
     const n = state.notes.find(x => x.id === id);
     if (!n) return;
-    status('לומי בונה מצגת מהסיכום…');
-    const j = await callLumi({ mode: 'slides', title: n.title, text: n.text.slice(0, 30000) });
+    status(ui.ai.verified ? 'לומי בונה מצגת מהסיכום…' : 'בונה מצגת ממבנה הסיכום…');
+    const [j, err] = await aiOrLocal({ mode: 'slides', title: n.title, text: n.text.slice(0, 30000) }, () => ({ slides: Local.localSlides(n.title, M.noteCards(n)), local: true }));
+    if (!j.slides.length) throw Error('הסיכום ריק.');
     const v = { id: M.uid(), courseId: n.courseId, title: ('מצגת: ' + n.title).slice(0, 200), text: M.slidesToMarkdown(j.slides), updatedAt: new Date().toISOString(), position: 0, kind: 'slides' };
     commit(d => { d.notes.push(v); });
     location.hash = 'lesson/' + v.id;
-    status(`נוצרה מצגת של ${j.slides.length} שקופיות. אפשר לערוך אותה או לייצא ל-PowerPoint.`, { undo: true });
+    status(`נוצרה מצגת של ${j.slides.length} שקופיות${j.local ? (err ? ' (לומי AI לא ענה, אז נבנתה במכשיר לפי מבנה הסיכום)' : ' לפי מבנה הסיכום') : ''}. אפשר לערוך אותה או לייצא ל-PowerPoint.`, { undo: true });
   },
   'send-notebooklm': async id => {
     const n = state.notes.find(x => x.id === id);

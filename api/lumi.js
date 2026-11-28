@@ -230,10 +230,12 @@ export function createHandler({ env, fetchImpl, now = () => Date.now() }) {
       const req = buildRequest(body);
       const wantsJSON = body.mode === 'questions' || body.mode === 'slides' || body.mode === 'teach';
       const started = Date.now();
+      // Short requests give up early so the app can fall back to on-device help instead of waiting.
+      const budget = ['chat', 'teach', 'questions'].includes(body.mode) ? 35_000 : 110_000;
       // Try each configured provider in turn; a busy, failing or slow provider hands over to the next one.
       const attempt = async provider => {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), Math.max(15_000, 110_000 - (Date.now() - started)));
+        const timer = setTimeout(() => controller.abort(), Math.max(10_000, budget - (Date.now() - started)));
         try { return await callProvider(provider, env, req, wantsJSON, fetchImpl, controller.signal); }
         catch { return { ok: false, status: 504, detail: 'timeout' }; }
         finally { clearTimeout(timer); }
@@ -241,7 +243,7 @@ export function createHandler({ env, fetchImpl, now = () => Date.now() }) {
       try {
         let r = null, via = '';
         for (const p of providersOf(env)) {
-          if (Date.now() - started > 100_000) break;
+          if (Date.now() - started > budget - 10_000) break;
           r = await attempt(p); via = p;
           if (r.ok && r.text) break;
           if (r.status === 400 || r.status === 401 || r.status === 403) continue;

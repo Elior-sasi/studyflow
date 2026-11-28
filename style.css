@@ -365,3 +365,5 @@ ul.plain li { padding: .25rem 0; }
 .warn-text { color: var(--danger); }
 .teach-result { margin-top: .6rem; padding-top: .4rem; border-top: 1px solid var(--glass-border); }
 .teach-result ul { margin: 0; padding-inline-start: 1.2rem; }
+.bubble ul.small a { display: inline-block; min-height: 24px; padding: .2rem 0; }
+.bubble ul.small li + li { margin-top: .3rem; }

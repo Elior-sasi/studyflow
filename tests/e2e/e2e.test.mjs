@@ -174,6 +174,11 @@ test('summary review: preview a diff and accept, with version history', async ()
 test('Lumi: honest local mode, then mocked server AI with access code and cited sources', async () => {
   await go('lumi');
   assert.match(await main().innerText(), /AI זמין - נדרש קוד גישה/);
+  // Without AI, Lumi answers on the device from the summaries, with a source link.
+  await page.getByLabel('הודעה ללומי').fill('מה זה שונות?');
+  await page.getByRole('button', { name: 'שליחה' }).click();
+  await page.locator('.bubble.bot', { hasText: 'מצאתי בסיכומים שלך' }).waitFor();
+  assert.match(await page.locator('#chat-log').innerText(), /לומי · מקומי[\s\S]*פיזור הערכים/);
   await go('more');
   await page.getByLabel('קוד הגישה של לומי').fill('wrong');
   await page.getByRole('button', { name: 'חיבור ובדיקה' }).click();
@@ -186,11 +191,11 @@ test('Lumi: honest local mode, then mocked server AI with access code and cited 
   await go('lumi');
   await page.getByLabel('הודעה ללומי').fill('מה אומר משפט הגבול המרכזי?');
   await page.getByRole('button', { name: 'שליחה' }).click();
-  await page.locator('.bubble.bot a').first().waitFor();
+  await page.locator('.bubble.bot:not(:has-text("מקומי")) a').first().waitFor();
   const text = await page.locator('#chat-log').innerText();
   assert.match(text, /\[1\]/);
   assert.match(text, /משפט הגבול המרכזי/);
-  assert.match(await page.locator('.bubble.bot a').first().getAttribute('href'), /#lesson\/.+\/1/);
+  assert.match(await page.locator('.bubble.bot').last().locator('a').first().getAttribute('href'), /#lesson\/.+\/1/);
   await axe('lumi chat');
 });
 
@@ -276,7 +281,7 @@ test('Lumi creates a summary, a presentation and a podcast from a lesson (mocked
   assert.match(await main().innerText(), /ההסבר קצר מדי/);
   await page.getByLabel('ההסבר שלך').fill('זו התפלגות בצורת פעמון, ומה שמגדיר אותה הוא החציון - שגוי בכוונה');
   await page.getByRole('button', { name: 'בדיקת ההסבר' }).click();
-  await page.waitForFunction(() => document.querySelector('main').innerText.includes('מה צריך לתקן'));
+  await page.locator('.teach-result').waitFor();
   assert.match(await main().innerText(), /לא על ידי החציון/);
   assert.match(await main().innerText(), /שאלת המשך/);
   await axe('teach Lumi');

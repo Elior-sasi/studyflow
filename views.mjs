@@ -165,8 +165,8 @@ function notFound(text) {
 function toolsCard(n, ui) {
   const ai = ui.ai.verified;
   return `<section class="card" aria-labelledby="tools-h"><h2 id="tools-h">יצירה וייצוא מהשיעור</h2>
-    <div class="actions">${ai ? btn(icon('sparkle') + ' לומי: סיכום', 'ai-summary', n.id, 'primary') + btn(icon('sparkle') + ' לומי: מצגת', 'ai-slides', n.id) + btn(icon('headphones') + ' לומי: פודקאסט', 'ai-podcast', n.id) : ''}${btn(icon('download') + ' PowerPoint', 'export-pptx', n.id)}${btn(icon('doc') + ' הדפסה / PDF', 'go', '#print/' + n.id)}${btn(icon('book') + ' שליחה ל-NotebookLM', 'send-notebooklm', n.id)}</div>
-    <p class="hint">"שליחה ל-NotebookLM" שומרת את השיעור כמסמך Google בתיקיית StudyFlow ב-Drive, ומשם מוסיפים אותו כמקור במחברת. ${ai ? 'כל יצירה של לומי נשמרת כשיעור חדש באותו קורס. המקור לא משתנה.' : 'כדי שלומי ייצור סיכום, מצגת או פודקאסט צריך לחבר את לומי AI במסך "עוד".'}</p></section>`;
+    <div class="actions">${ai ? btn(icon('sparkle') + ' לומי: סיכום', 'ai-summary', n.id, 'primary') + btn(icon('sparkle') + ' לומי: מצגת', 'ai-slides', n.id) + btn(icon('headphones') + ' לומי: פודקאסט', 'ai-podcast', n.id) : btn(icon('sparkle') + ' מצגת מהסיכום', 'ai-slides', n.id)}${btn(icon('download') + ' PowerPoint', 'export-pptx', n.id)}${btn(icon('doc') + ' הדפסה / PDF', 'go', '#print/' + n.id)}${btn(icon('book') + ' שליחה ל-NotebookLM', 'send-notebooklm', n.id)}</div>
+    <p class="hint">"שליחה ל-NotebookLM" שומרת את השיעור כמסמך Google בתיקיית StudyFlow ב-Drive, ומשם מוסיפים אותו כמקור במחברת. ${ai ? 'כל יצירה של לומי נשמרת כשיעור חדש באותו קורס. המקור לא משתנה.' : '"מצגת מהסיכום" נבנית במכשיר לפי מבנה הסיכום, בלי AI. סיכום ופודקאסט דורשים את לומי AI (במסך "עוד").'}</p></section>`;
 }
 
 export function lesson(st, ui, noteId) {
@@ -205,7 +205,7 @@ export function lesson(st, ui, noteId) {
     const qs = st.questions.filter(q => q.courseId === n.courseId);
     body = `${teachCard(n, cards, idx, ui)}${quizCard(st, ui)}
     <section class="card"><h2>שאלות חזרה בקורס</h2><p>${qs.length ? `${qs.length} שאלות · ${reviewQueue(st, n.courseId).length} ממתינות היום` : 'אין עדיין שאלות לקורס הזה.'}</p>
-    <div class="actions">${qs.length ? btn(icon('repeat') + ' תרגול עכשיו', 'start-quiz', n.courseId, 'primary') : ''}${btn(icon('plus') + ' שאלה מהכרטיס', 'edit-question', n.courseId)}${ui.ai.verified ? btn(icon('sparkle') + ' לומי: הצעת שאלות מהכרטיס', 'ai-questions', n.id) : ''}</div></section>`;
+    <div class="actions">${qs.length ? btn(icon('repeat') + ' תרגול עכשיו', 'start-quiz', n.courseId, 'primary') : ''}${btn(icon('plus') + ' שאלה מהכרטיס', 'edit-question', n.courseId)}${btn(icon('sparkle') + (ui.ai.verified ? ' לומי: הצעת שאלות מהכרטיס' : ' שאלות מהכרטיס'), 'ai-questions', n.id)}</div></section>`;
   }
   const kindLabel = { slides: 'מצגת שלומי יצר', podcast: 'פודקאסט שלומי כתב', import: 'יובא מקובץ' }[n.kind];
   return `${head(`למידה - ${esc(c?.name || '')}`, { back: '#course/' + esc(n.courseId), sub: esc(n.title) + (kindLabel ? ` · <span class="badge">${kindLabel}</span>` : '') })}
@@ -218,12 +218,11 @@ function teachCard(n, cards, idx, ui) {
   const list = (title, items, cls = '') => items.length ? `<h3 class="small" style="margin:.7rem 0 .2rem">${title}</h3><ul class="${cls}">${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
   return `<section class="card" aria-labelledby="teach-h"><h2 id="teach-h">למד את לומי</h2>
   <p class="muted small">מסבירים במילים שלך נושא מהשיעור, ולומי בודק מה כיסית, מה חסר ומה צריך לתקן - רק לפי הסיכום. ככה רואים אם באמת הבנת.</p>
-  ${ui.ai.verified ? `<label for="teach-card">הנושא</label><select id="teach-card">${cards.map((c, i) => `<option value="${esc(c.id)}" ${c.id === pick.id ? 'selected' : ''}>${i + 1}. ${esc(c.title || n.title)}</option>`).join('')}</select>
+  ${!ui.ai.verified ? '<p class="hint">לומי AI לא מחובר, אז הבדיקה נעשית במכשיר: לפי מילות המפתח של הכרטיס.</p>' : ''}<label for="teach-card">הנושא</label><select id="teach-card">${cards.map((c, i) => `<option value="${esc(c.id)}" ${c.id === pick.id ? 'selected' : ''}>${i + 1}. ${esc(c.title || n.title)}</option>`).join('')}</select>
   <label for="teach-text">ההסבר שלך</label><textarea id="teach-text" rows="5" maxlength="4000" aria-describedby="teach-hint">${esc(t.text)}</textarea>
   <p class="hint" id="teach-hint">לפחות משפט אחד. אפשר גם להכתיב בקול.</p>
   <div class="actions">${btn(icon('sparkle') + (t.busy ? ' לומי בודק…' : ' בדיקת ההסבר'), 'teach-check', n.id, 'primary', t.busy ? 'disabled' : '')}${btn(icon('mic') + (t.dictating ? ' עצירת הכתבה' : ' הכתבה'), 'teach-dictate', '', '', `aria-pressed="${Boolean(t.dictating)}"`)}${t.text || f ? btn('ניקוי', 'teach-clear') : ''}</div>
-  <div aria-live="polite">${t.error ? `<p class="error">${esc(t.error)}</p>` : ''}${f ? `<div class="teach-result">${list('מה כיסית נכון', f.covered)}${list('מה חסר', f.missing)}${list('מה צריך לתקן', f.wrong, 'warn-text')}${f.question ? `<h3 class="small" style="margin:.7rem 0 .2rem">שאלת המשך</h3><p>${esc(f.question)}</p>` : ''}${!f.missing.length && !f.wrong.length ? '<p><b>ההסבר מלא לפי הסיכום.</b></p>' : ''}<p class="muted small">נבדק על ידי ${esc(t.via || 'לומי')} מול הכרטיס "${esc(pick.title || n.title)}".</p></div>` : ''}</div>`
-  : '<p>דורש את לומי AI. מזינים קוד גישה במסך "עוד", בחלק "לומי AI".</p>'}</section>`;
+  <div aria-live="polite">${t.error ? `<p class="error">${esc(t.error)}</p>` : ''}${f ? `<div class="teach-result">${list('מה כיסית נכון', f.covered)}${list('מה חסר', f.missing)}${list('מה צריך לתקן', f.wrong, 'warn-text')}${f.question ? `<h3 class="small" style="margin:.7rem 0 .2rem">שאלת המשך</h3><p>${esc(f.question)}</p>` : ''}${!f.missing.length && !f.wrong.length ? `<p><b>${f.local ? 'כיסית את כל חלקי הכרטיס.' : 'ההסבר מלא לפי הסיכום.'}</b></p>` : ''}<p class="muted small">${f.local ? `${t.aiError ? 'לומי AI לא ענה (' + esc(t.aiError) + '), אז ' : ''}נבדק במכשיר לפי מילות המפתח של הכרטיס "${esc(pick.title || n.title)}". בדיקה כזו מראה מה כוסה ומה חסר, אבל לא מזהה טעויות.` : `נבדק על ידי ${esc(t.via || 'לומי')} מול הכרטיס "${esc(pick.title || n.title)}".`}</p></div>` : ''}</div></section>`;
 }
 export function quizCard(st, ui) {
   const q = ui.quiz && st.questions.find(x => x.id === ui.quiz.id);

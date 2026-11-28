@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 - 2026-11-28
+
+- **Local Lumi** (`local.mjs`): on-device help with no AI and no network, from the user's own text only. Chat answers by quoting the best matching cards with source links; questions from definitions ("X: Y", "X הוא Y") and bold terms; teach-Lumi check by key-word coverage (states that it cannot detect errors); slides from the summary structure.
+- Used automatically when Lumi AI is not connected, or when the provider fails. Short requests (chat, teach, questions) give up after 35 s on the server and 45 s in the app, instead of about two minutes.
+
 ## 0.6.0 - 2026-11-28
 
 - **Automatic planning before exams** (spec area 8): proposes study sessions from the material that is left (about 2 minutes per unread card and per question not yet answered correctly), spread evenly over the days before each exam, within the daily goal and around manual items, with a final review the day before. Shown for approval first; replanning replaces only open automatic sessions. Reports a shortfall instead of overbooking. Optional "no study on Shabbat".

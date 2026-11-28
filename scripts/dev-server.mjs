@@ -16,7 +16,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.argv.find(a => a.startsWith('--port='))?.slice(7) || 4173);
 const mock = process.argv.includes('--mock-ai');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
-const ALLOWED = new Set(['/index.html', '/app.mjs', '/model.mjs', '/content.mjs', '/views.mjs', '/icons.mjs', '/style.css', '/sw.js', '/manifest.webmanifest', '/icon.svg', '/importers.mjs', '/cloud.mjs', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/vendor/pptxgen.bundle.js', '/vendor/pdfjs/pdf.min.mjs', '/vendor/pdfjs/pdf.worker.min.mjs']);
+const ALLOWED = new Set(['/index.html', '/app.mjs', '/model.mjs', '/content.mjs', '/views.mjs', '/icons.mjs', '/style.css', '/sw.js', '/manifest.webmanifest', '/icon.svg', '/importers.mjs', '/local.mjs', '/cloud.mjs', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/vendor/pptxgen.bundle.js', '/vendor/pdfjs/pdf.min.mjs', '/vendor/pdfjs/pdf.worker.min.mjs']);
 
 const fakeProvider = async (url, init) => {
   const body = JSON.parse(init.body);
