@@ -143,7 +143,7 @@ export function courseDetail(st, ui, id) {
   <div class="actions">${btn(icon('timer') + ' התחלת זמן למידה', 'start-session', id, 'primary')}${btn(icon('edit') + ' עריכה', 'edit-course', id)}${btn(icon('archive') + (c.archived ? ' החזרה מארכיון' : ' העברה לארכיון'), 'archive-course', id)}${btn(icon('trash') + ' מחיקה', 'delete-course', id, 'danger')}</div></section>
 
   ${readinessCard(st, id)}
-  <div class="page-head" style="margin-bottom:0"><h2 class="section-title">שיעורים וסיכומים</h2><div class="actions" style="margin:0">${btn(icon('plus') + ' סיכום', 'edit-note', id)}${btn(icon('download') + ' מ-Drive', 'drive-import', id, '', 'aria-label="ייבוא מ-Google Drive"')}</div></div>
+  <div class="page-head" style="margin-bottom:0"><h2 class="section-title">שיעורים וסיכומים</h2><div class="actions" style="margin:0">${btn(icon('plus') + ' סיכום', 'edit-note', id)}${btn(icon('mic') + ' הקלטת הרצאה', 'go', '#record/' + id)}${btn(icon('download') + ' מ-Drive', 'drive-import', id, '', 'aria-label="ייבוא מ-Google Drive"')}</div></div>
   ${notes.length ? `<ul class="rows">${notes.map(n => { const np = noteProgress(st, n); return `<li><a class="row-link c-${esc(c.color)}" href="#lesson/${esc(n.id)}">${tile(c, 'doc')}<span class="grow"><span class="title">${esc(n.title)}</span><span class="sub">${np.total ? `${np.read} מתוך ${np.total} כרטיסים נקראו` : 'סיכום ריק'}</span>${np.total ? progressBar(np.ratio, 'התקדמות בשיעור ' + n.title) : ''}</span>${icon('chevron')}</a></li>`; }).join('')}</ul>` : `<div class="empty"><p>אין עדיין שיעורים. שלוש דרכים להתחיל:</p><ul style="text-align:start"><li><b>סיכום</b> - כותבים או מדביקים טקסט, או מייבאים PDF, מצגת PowerPoint, TXT או Markdown.</li><li><b>מ-Drive</b> - מסמך או מצגת מ-Google Drive.</li><li>אחר כך, בתוך השיעור, <b>לומי</b> יכול ליצור ממנו סיכום מסודר, מצגת או פודקאסט.</li></ul></div>`}
 
   <div class="page-head" style="margin-bottom:0"><h2 class="section-title">משימות ומועדים</h2>${btn(icon('plus') + ' משימה', 'new-task-course', id)}</div>
@@ -207,7 +207,7 @@ export function lesson(st, ui, noteId) {
     <section class="card"><h2>שאלות חזרה בקורס</h2><p>${qs.length ? `${qs.length} שאלות · ${reviewQueue(st, n.courseId).length} ממתינות היום` : 'אין עדיין שאלות לקורס הזה.'}</p>
     <div class="actions">${qs.length ? btn(icon('repeat') + ' תרגול עכשיו', 'start-quiz', n.courseId, 'primary') : ''}${btn(icon('plus') + ' שאלה מהכרטיס', 'edit-question', n.courseId)}${btn(icon('sparkle') + (ui.ai.verified ? ' לומי: הצעת שאלות מהכרטיס' : ' שאלות מהכרטיס'), 'ai-questions', n.id)}</div></section>`;
   }
-  const kindLabel = { slides: 'מצגת', podcast: 'פודקאסט שלומי כתב', import: 'יובא מקובץ' }[n.kind];
+  const kindLabel = { slides: 'מצגת', podcast: 'פודקאסט שלומי כתב', import: 'יובא מקובץ', lecture: 'תמלול הרצאה' }[n.kind];
   return `${head(`למידה - ${esc(c?.name || '')}`, { back: '#course/' + esc(n.courseId), sub: esc(n.title) + (kindLabel ? ` · <span class="badge">${kindLabel}</span>` : '') })}
   ${seg('תצוגת השיעור', 'lesson-tab', [['slides', 'מצגת'], ['text', 'סיכום'], ['quiz', 'תרגול']], tab)}${body}${cards.length ? toolsCard(n, ui) : ''}`;
 }
@@ -309,6 +309,37 @@ export function readinessCard(st, courseId) {
   <dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
   <p class="hint">המספרים מבוססים רק על מה שתועד: כרטיסים שנקראו ותשובות בתרגול. זו לא תחזית ציון.${!a.total ? ' כדי למדוד שליטה צריך שאלות חזרה - לומי יכול להציע אותן מתוך שיעור.' : ''}</p>
   ${r.exam && r.estimate > r.planned ? `<div class="actions">${btn(icon('calendar') + ' תכנון אוטומטי', 'go', 'plan')}</div>` : ''}</section>`;
+}
+
+// ---------- Lecture recording ----------
+export const clock = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
+export function recordView(st, ui, courseId) {
+  const c = st.courses.find(x => x.id === courseId);
+  if (!c) return `<div class="page-head"><h1 tabindex="-1">הקלטת הרצאה</h1></div><section class="card"><p>הקורס לא נמצא.</p><div class="actions">${btn('לקורסים', 'go', '#courses')}</div></section>`;
+  const R = ui.rec, mine = R.courseId === courseId;
+  const segs = mine ? R.segments : [], ok = segs.filter(x => x.status === 'done').length, bad = segs.filter(x => x.status === 'error').length, wait = segs.filter(x => x.status !== 'done' && x.status !== 'error').length;
+  const head = `<div class="page-head"><a class="button icon-btn ghost" href="#course/${esc(c.id)}" aria-label="חזרה לקורס">${icon('back')}</a><div style="flex:1"><h1 tabindex="-1" style="margin:0">הקלטת הרצאה</h1><p class="muted" style="margin:0">${esc(c.name)}</p></div></div>`;
+  if (!ui.media.transcribe) return `${head}<section class="card"><p>${ui.ai.verified ? 'התמלול לא מוגדר בשרת (חסר מפתח Groq).' : 'התמלול דורש את לומי AI. מזינים קוד גישה במסך "עוד", בחלק "לומי AI".'}</p></section>`;
+  if (!ui.media.recorder) return `${head}<section class="card"><p>הדפדפן הזה לא תומך בהקלטה. באייפון צריך iOS 14.3 ומעלה ו-Safari.</p></section>`;
+  if (mine && (R.state === 'recording' || R.state === 'finishing' || R.state === 'review')) {
+    const live = segs.filter(x => x.text).map(x => x.text).join(' ');
+    return `${head}<section class="card rec-card" aria-labelledby="rec-h">
+      <h2 id="rec-h">${R.state === 'recording' ? '<span class="rec-dot" aria-hidden="true"></span>מקליט' : R.state === 'finishing' ? 'מסיים את התמלול…' : 'ההקלטה הסתיימה'}</h2>
+      <p class="rec-time" role="timer" aria-live="off" id="rec-time">${clock(R.elapsed)}</p>
+      <p>${esc(R.title)}</p>
+      <p class="muted" aria-live="polite">${ok} קטעים תומללו${wait ? `, ${wait} בתהליך` : ''}${bad ? `, <b class="warn-text">${bad} נכשלו</b>` : ''}.</p>
+      ${R.warning ? `<p class="warn-text" role="alert">${esc(R.warning)}</p>` : ''}
+      <div class="actions">${R.state === 'recording' ? btn(icon('stop') + ' סיום ההקלטה', 'rec-stop', '', 'primary big') : ''}${bad ? btn('ניסיון חוזר לקטעים שנכשלו', 'rec-retry') : ''}${R.state === 'review' ? btn(icon('check') + ' שמירת התמלול כשיעור', 'rec-save', '', 'primary') + btn('מחיקה בלי לשמור', 'rec-discard') : ''}</div>
+      ${R.state === 'recording' ? '<p class="hint">המסך נשאר דלוק. אל תעברו לאפליקציה אחרת ואל תנעלו את הטלפון - באייפון ההקלטה נעצרת כשהאפליקציה יורדת לרקע.</p>' : ''}
+    </section>
+    ${live ? `<section class="card" aria-labelledby="rec-live-h"><h2 id="rec-live-h">התמלול עד עכשיו</h2><p class="rec-live">${esc(live.length > 1200 ? '…' + live.slice(-1200) : live)}</p></section>` : ''}`;
+  }
+  const def = 'הרצאה ' + new Date().toLocaleDateString('he-IL');
+  return `${head}<section class="card" aria-labelledby="rec-setup-h"><h2 id="rec-setup-h">לפני שמתחילים</h2>
+    <label for="rec-title">שם השיעור</label><input id="rec-title" maxlength="200" value="${esc(mine && R.title ? R.title : def)}">
+    <label class="check"><input type="checkbox" id="rec-consent" ${mine && R.consent ? 'checked' : ''}> המרצה הסכים/ה להקלטה, או שהמוסד מתיר להקליט</label>
+    <p class="hint">ההקלטה עצמה לא נשמרת. כל 4 דקות הקטע נשלח לתמלול אצל Groq, ומיד אחר כך נמחק מהזיכרון. התמלול נשמר כשיעור בקורס, ומשם אפשר לבקש מלומי סיכום, שאלות או מצגת.</p>
+    <div class="actions">${btn(icon('mic') + ' התחלת הקלטה', 'rec-start', c.id, 'primary big')}</div></section>`;
 }
 
 // ---------- Progress ----------

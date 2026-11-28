@@ -1,0 +1,115 @@
+// Lecture transcription (speech to text) and text recognition from images (OCR).
+// POST /api/media?op=transcribe  raw audio body (audio/*), header x-lumi-code. Uses Groq Whisper (GROQ_API_KEY).
+// POST /api/media?op=ocr         JSON { code, image: "data:image/jpeg;base64,..." }. Gemini vision, then Groq vision.
+// Keys stay on the server. Audio and images are forwarded once and never stored.
+import { createHash, timingSafeEqual } from 'node:crypto';
+
+const AUDIO_MAX = 4_000_000, IMAGE_MAX = 3_200_000;
+const WINDOW_MS = 10 * 60_000, LIMIT = { transcribe: 120, ocr: 120 };
+const hits = new Map();
+const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+function sameSecret(a, b) {
+  return timingSafeEqual(createHash('sha256').update(String(a)).digest(), createHash('sha256').update(String(b)).digest());
+}
+function limited(key, max, now) {
+  const list = (hits.get(key) || []).filter(t => now - t < WINDOW_MS);
+  list.push(now); hits.set(key, list);
+  if (hits.size > 5000) hits.clear();
+  return list.length > max;
+}
+const clean = s => String(s || '').replace(/(gsk|sk-or)[-_\w]+|AIza[\w-]+|AQ\.[\w.-]+/g, '[key]').slice(0, 240);
+const AUDIO_TYPES = /^audio\/(webm|mp4|m4a|x-m4a|mpeg|mp3|ogg|wav|aac)\b/i;
+const EXT = { webm: 'webm', mp4: 'm4a', m4a: 'm4a', 'x-m4a': 'm4a', mpeg: 'mp3', mp3: 'mp3', ogg: 'ogg', wav: 'wav', aac: 'm4a' };
+
+export const OCR_PROMPT = 'העתק במדויק את כל הטקסט שמופיע בתמונה, בסדר הקריאה הנכון (עברית מימין לשמאל). שמור כותרות בשורות נפרדות שמתחילות ב-"# ", ורשימות עם "- ". נוסחאות כתוב בטקסט רגיל קריא (למשל x^2 + 3). אם יש תרשים או גרף, הוסף בסוף שורה אחת שמתחילה ב-"תיאור תרשים:" ומתארת אותו בקצרה. אל תוסיף הסברים משלך, אל תתרגם ואל תשלים טקסט שלא מופיע. אם אין טקסט בתמונה, החזר רק: אין טקסט';
+
+export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
+  const ready = op => Boolean(env.LUMI_ACCESS_CODE && (op === 'transcribe' ? env.GROQ_API_KEY : env.GEMINI_API_KEY || env.GROQ_API_KEY));
+  async function transcribe(request) {
+    const type = request.headers.get('content-type') || '';
+    if (!AUDIO_TYPES.test(type)) return json(415, { error: 'unsupported_media_type' });
+    const len = Number(request.headers.get('content-length') || 0);
+    if (len > AUDIO_MAX) return json(413, { error: 'too_large' });
+    const audio = await request.arrayBuffer();
+    if (audio.byteLength > AUDIO_MAX) return json(413, { error: 'too_large' });
+    if (audio.byteLength < 1000) return json(400, { error: 'empty_audio' });
+    const form = new FormData();
+    const sub = type.split(';')[0].split('/')[1].toLowerCase();
+    form.append('file', new Blob([audio], { type: type.split(';')[0] }), 'segment.' + (EXT[sub] || 'webm'));
+    form.append('model', env.WHISPER_MODEL || 'whisper-large-v3');
+    form.append('language', 'he');
+    form.append('response_format', 'json');
+    form.append('temperature', '0');
+    const context = decodeURIComponent(request.headers.get('x-context') || '').slice(0, 200);
+    if (context) form.append('prompt', context);
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 55_000);
+    try {
+      const r = await fetchImpl('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', signal: ctrl.signal, headers: { authorization: 'Bearer ' + env.GROQ_API_KEY }, body: form });
+      if (!r.ok) {
+        const e = await r.json().catch(() => ({}));
+        return json(r.status === 429 ? 429 : 502, { error: r.status === 429 ? 'provider_busy' : 'provider_error', upstream: r.status, detail: clean(e.error?.message) });
+      }
+      const d = await r.json();
+      return json(200, { text: String(d.text || '').trim(), via: 'Groq Whisper' });
+    } catch { return json(504, { error: 'provider_unreachable' }); }
+    finally { clearTimeout(timer); }
+  }
+  async function ocr(request) {
+    if (!/^application\/json\b/i.test(request.headers.get('content-type') || '')) return json(415, { error: 'unsupported_media_type' });
+    const text = await request.text();
+    if (text.length > IMAGE_MAX + 2000) return json(413, { error: 'too_large' });
+    let b; try { b = JSON.parse(text); } catch { return json(400, { error: 'invalid_json' }); }
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(b?.image || '');
+    if (!m || m[2].length > IMAGE_MAX) return json(400, { error: 'invalid_request' });
+    if (!sameSecret(b.code, env.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
+    const order = [env.GEMINI_API_KEY && 'gemini', env.GROQ_API_KEY && 'groq'].filter(Boolean);
+    let last = null;
+    for (const p of order) {
+      const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), order.length > 1 && p === order[0] ? 30_000 : 50_000);
+      try {
+        let r, out = '';
+        if (p === 'gemini') {
+          r = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.LUMI_MODEL || 'gemini-3.8-flash')}:generateContent`, {
+            method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+            body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: m[1], data: m[2] } }, { text: OCR_PROMPT }] }], generationConfig: { temperature: 0, maxOutputTokens: 8000 } }),
+          });
+          if (r.ok) out = ((await r.json()).candidates?.[0]?.content?.parts || []).map(x => x.text || '').join('');
+        } else {
+          r = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.GROQ_API_KEY },
+            body: JSON.stringify({ model: env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct', temperature: 0, max_tokens: 6000, messages: [{ role: 'user', content: [{ type: 'text', text: OCR_PROMPT }, { type: 'image_url', image_url: { url: b.image } }] }] }),
+          });
+          if (r.ok) out = (await r.json()).choices?.[0]?.message?.content || '';
+        }
+        if (r.ok) {
+          out = out.replace(/[–—]/g, '-').trim();
+          return json(200, { text: /^אין טקסט\.?$/.test(out) ? '' : out, via: p === 'gemini' ? 'Gemini' : 'Groq' });
+        }
+        last = { status: r.status, detail: clean((await r.json().catch(() => ({}))).error?.message) };
+      } catch { last = { status: 504, detail: 'timeout' }; }
+      finally { clearTimeout(timer); }
+    }
+    return json(last?.status === 504 ? 504 : 502, { error: last?.status === 504 ? 'provider_unreachable' : 'provider_error', upstream: last?.status, detail: last?.detail || '' });
+  }
+  return {
+    async GET() { return json(200, { transcribe: ready('transcribe'), ocr: ready('ocr') }); },
+    async POST(request) {
+      const op = new URL(request.url).searchParams.get('op');
+      if (op !== 'transcribe' && op !== 'ocr') return json(404, { error: 'not_found' });
+      if (!ready(op)) return json(503, { error: 'not_configured' });
+      const origin = request.headers.get('origin');
+      if (origin && new URL(request.url).origin !== origin) return json(403, { error: 'forbidden_origin' });
+      const ip = (request.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
+      if (limited(op + ':' + ip, LIMIT[op], now())) return json(429, { error: 'rate_limited' });
+      if (op === 'transcribe') {
+        if (!sameSecret(request.headers.get('x-lumi-code') || '', env.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
+        return transcribe(request);
+      }
+      return ocr(request);
+    },
+  };
+}
+
+const handler = createMediaHandler({ env: process.env, fetchImpl: (...a) => fetch(...a) });
+export const GET = req => handler.GET(req);
+export const POST = req => handler.POST(req);

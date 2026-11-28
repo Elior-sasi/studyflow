@@ -150,6 +150,49 @@ export async function pdfToMarkdown(buffer, { maxPages = 300 } = {}) {
     page.cleanup();
   }
   await doc.destroy();
-  if (chars < 30) throw Error('לא נמצא טקסט ב-PDF. כנראה שהוא סרוק (תמונות של עמודים), ואין עדיין זיהוי טקסט מתמונות.');
+  if (chars < 30) { const e = Error('לא נמצא טקסט ב-PDF. כנראה שהוא סרוק (תמונות של עמודים).'); e.scanned = true; e.pages = pages; throw e; }
   return { markdown: parts.join('\n\n').slice(0, 200000), pages, truncated: doc.numPages > maxPages };
+}
+
+// ---------- Images for text recognition (OCR) ----------
+/** Downscale an image (also HEIC where the browser can decode it) to a JPEG data URL under ~3 MB. */
+export async function imageToDataURL(blob, max = 1800) {
+  let src;
+  try { src = await createImageBitmap(blob); }
+  catch {
+    src = await new Promise((ok, bad) => { const img = new Image(), url = URL.createObjectURL(blob); img.onload = () => { URL.revokeObjectURL(url); ok(img); }; img.onerror = () => { URL.revokeObjectURL(url); bad(Error('לא ניתן לפתוח את התמונה. נסו לצלם שוב או לשמור אותה כ-JPEG.')); }; img.src = url; });
+  }
+  const w = src.width, h = src.height, k = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(src, 0, 0, c.width, c.height);
+  src.close?.();
+  for (const q of [0.82, 0.7, 0.55]) { const d = c.toDataURL('image/jpeg', q); if (d.length < 3_000_000) return d; }
+  throw Error('התמונה גדולה מדי גם אחרי הקטנה.');
+}
+
+/** Render PDF pages to JPEG data URLs, for scanned PDFs. */
+export async function pdfPageImages(buffer, { maxPages = 30, onPage } = {}) {
+  const pdfjs = await import('./vendor/pdfjs/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false }).promise;
+  const out = [], n = Math.min(doc.numPages, maxPages);
+  for (let p = 1; p <= n; p++) {
+    const page = await doc.getPage(p);
+    const v0 = page.getViewport({ scale: 1 }), scale = Math.min(3, 1800 / Math.max(v0.width, v0.height));
+    const v = page.getViewport({ scale });
+    const c = document.createElement('canvas');
+    c.width = Math.round(v.width); c.height = Math.round(v.height);
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: g, viewport: v }).promise;
+    out.push(c.toDataURL('image/jpeg', 0.8));
+    page.cleanup();
+    onPage?.(p, n);
+  }
+  const total = doc.numPages;
+  await doc.destroy();
+  return { images: out, total };
 }

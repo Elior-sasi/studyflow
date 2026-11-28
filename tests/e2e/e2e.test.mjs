@@ -18,8 +18,8 @@ const errors = [];
 test.before(async () => {
   server = spawn(process.execPath, ['scripts/dev-server.mjs', '--mock-ai', `--port=${PORT}`], { cwd: new URL('../..', import.meta.url), stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise(r => server.stdout.once('data', r));
-  browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
-  ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'he-IL', hasTouch: true, acceptDownloads: true });
+  browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'he-IL', hasTouch: true, acceptDownloads: true, permissions: ['microphone'] });
   page = await ctx.newPage();
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -432,6 +432,53 @@ test('works offline after the first visit', async () => {
   await go('courses');
   assert.match(await main().innerText(), /סטטיסטיקה/);
   await ctx.setOffline(false);
+});
+
+test('lecture recording: consent, live transcription, saved as a lesson', async () => {
+  // "Delete everything" earlier also removed the Lumi code (backups never include it): connect again.
+  await page.reload();
+  await go('more');
+  await page.getByLabel('קוד הגישה של לומי').fill('test-code');
+  await page.getByRole('button', { name: 'חיבור ובדיקה' }).click();
+  await page.locator('.badge.ok', { hasText: 'מחובר ומאומת' }).waitFor();
+  await go('courses');
+  await page.getByRole('button', { name: 'הכל' }).click();
+  await page.locator('a.row-link', { hasText: 'סטטיסטיקה' }).first().click();
+  await page.getByRole('button', { name: 'הקלטת הרצאה' }).click();
+  await page.getByRole('heading', { level: 1, name: 'הקלטת הרצאה' }).waitFor();
+  await page.getByRole('button', { name: 'התחלת הקלטה' }).click();
+  assert.match(await page.locator('#status').innerText(), /הסכמה להקלטה/);
+  await axe('record setup');
+  await page.getByLabel('שם השיעור').fill('הרצאה 5 - התפלגויות');
+  await page.getByLabel(/המרצה הסכים/).check();
+  await page.getByRole('button', { name: 'התחלת הקלטה' }).click();
+  await page.locator('#rec-time').waitFor();
+  await page.waitForTimeout(2500);
+  await axe('recording');
+  await page.getByRole('button', { name: 'סיום ההקלטה' }).click();
+  await page.getByRole('button', { name: 'שמירת התמלול כשיעור' }).waitFor({ timeout: 15000 });
+  assert.match(await main().innerText(), /המרצה הסביר על התפלגות נורמלית/);
+  await page.getByRole('button', { name: 'שמירת התמלול כשיעור' }).click();
+  await page.waitForURL(/#lesson\//);
+  assert.match(await main().innerText(), /תמלול הרצאה/);
+  assert.match(await main().innerText(), /דקות 0-4/);
+});
+
+test('text recognition from a photo and from a scanned PDF', async () => {
+  await go('courses');
+  await page.getByRole('button', { name: 'הכל' }).click();
+  await page.locator('a.row-link', { hasText: 'סטטיסטיקה' }).first().click();
+  await page.getByRole('button', { name: 'סיכום' }).first().click();
+  await page.locator('#note-ocr').setInputFiles(new URL('../fixtures/page.png', import.meta.url).pathname);
+  await page.waitForFunction(() => document.getElementById('f-text').value.includes('בצורת פעמון'), null, { timeout: 15000 });
+  await axe('ocr editor');
+  await page.locator('#note-import').setInputFiles(new URL('../fixtures/scanned.pdf', import.meta.url).pathname);
+  await page.waitForFunction(() => (document.getElementById('f-text').value.match(/# עמוד סרוק/g) || []).length === 2, null, { timeout: 20000 });
+  assert.match(await page.locator('#f-text').inputValue(), /תיאור תרשים: עקומת פעמון/);
+  await page.getByLabel('כותרת').fill('דפים סרוקים');
+  await save();
+  await page.waitForURL(/#lesson\//);
+  assert.match(await main().innerText(), /כרטיס 1 מתוך 2/);
 });
 
 test('a malformed link opens home, and the mascot has unique ids', async () => {

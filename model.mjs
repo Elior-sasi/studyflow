@@ -6,7 +6,7 @@ export const VERSION = 3;
 export const COLORS = ['blue', 'purple', 'teal', 'amber', 'pink', 'green'];
 export const ICONS = ['chart', 'flask', 'brain', 'people', 'book', 'code', 'globe', 'calc'];
 export const TASK_KINDS = ['assignment', 'study', 'exam', 'break'];
-export const NOTE_KINDS = ['summary', 'slides', 'podcast', 'import'];
+export const NOTE_KINDS = ['summary', 'slides', 'podcast', 'import', 'lecture'];
 const LISTS = { courses: 100, notes: 1000, materials: 200, tasks: 2000, questions: 2000, sessions: 10000, reviews: 10000, glossary: 2000, reads: 40000 };
 
 export const uid = () => crypto.randomUUID();

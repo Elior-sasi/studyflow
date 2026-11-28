@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHandler } from '../api/lumi.js';
+import { createMediaHandler } from '../api/media.js';
 import { createMoodleHandler } from '../api/moodle.js';
 import { createAuthHandler } from '../api/auth.js';
 import { createSyncHandler } from '../api/sync.js';
@@ -16,7 +17,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.argv.find(a => a.startsWith('--port='))?.slice(7) || 4173);
 const mock = process.argv.includes('--mock-ai');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
-const ALLOWED = new Set(['/index.html', '/app.mjs', '/model.mjs', '/content.mjs', '/views.mjs', '/icons.mjs', '/style.css', '/sw.js', '/manifest.webmanifest', '/icon.svg', '/importers.mjs', '/local.mjs', '/cloud.mjs', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/vendor/pptxgen.bundle.js', '/vendor/pdfjs/pdf.min.mjs', '/vendor/pdfjs/pdf.worker.min.mjs']);
+const ALLOWED = new Set(['/index.html', '/app.mjs', '/model.mjs', '/content.mjs', '/views.mjs', '/icons.mjs', '/style.css', '/sw.js', '/manifest.webmanifest', '/icon.svg', '/importers.mjs', '/local.mjs', '/recorder.mjs', '/cloud.mjs', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/vendor/pptxgen.bundle.js', '/vendor/pdfjs/pdf.min.mjs', '/vendor/pdfjs/pdf.worker.min.mjs']);
 
 const fakeProvider = async (url, init) => {
   const body = JSON.parse(init.body);
@@ -54,6 +55,10 @@ const extra = {
   '/api/auth': createAuthHandler({ env: accountEnv, fetchImpl: mock ? fakeGoogle : fetch }),
   '/api/sync': createSyncHandler({ env: accountEnv, store }),
   '/api/push': createPushHandler({ env: accountEnv, store, sender: mock ? async () => 'sent' : undefined }),
+  // Mock media: every audio segment becomes a numbered Hebrew sentence; every image becomes a short page.
+  '/api/media': createMediaHandler({ env: mock ? { GROQ_API_KEY: 'mock', LUMI_ACCESS_CODE: 'test-code' } : process.env, fetchImpl: mock ? (() => { let n = 0; return async url => /transcriptions/.test(url)
+    ? new Response(JSON.stringify({ text: `קטע ${++n}: המרצה הסביר על התפלגות נורמלית וסטיית תקן.` }), { status: 200 })
+    : new Response(JSON.stringify({ choices: [{ message: { content: '# עמוד סרוק\nהתפלגות נורמלית היא התפלגות בצורת פעמון.\nתיאור תרשים: עקומת פעמון.' } }] }), { status: 200 }); })() : fetch }),
 };
 const api = createHandler({ env: mock ? { ANTHROPIC_API_KEY: 'mock', LUMI_ACCESS_CODE: 'test-code' } : process.env, fetchImpl: mock ? fakeProvider : fetch });
 const vercel = JSON.parse(await readFile(join(root, 'vercel.json'), 'utf8'));

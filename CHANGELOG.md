@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 - 2026-11-29
+
+- **Lecture recording and transcription** (`recorder.mjs`, `api/media.js`): a consent checkbox is required; the microphone is recorded in independent 4-minute segments at 32 kbps, each sent to Groq Whisper (`whisper-large-v3`, Hebrew, course name as context) while recording continues, then dropped from memory. Live transcript, failed segments can be retried, screen kept awake (Wake Lock), interruption detected (call, background, lock). Saved as a lesson of kind `lecture`, one card per 8 minutes.
+- **Text recognition (OCR)**: photos or several images per summary, and scanned PDFs (pages rendered with pdf.js, up to 30). Gemini vision first, Groq Llama 4 Scout vision as fallback; headings, lists, formulas as plain text and a one-line chart description. Failed pages are marked in the text.
+- Fix: editing an imported or lecture note no longer resets its kind.
+
 ## 0.6.1 - 2026-11-28
 
 - **Local Lumi** (`local.mjs`): on-device help with no AI and no network, from the user's own text only. Chat answers by quoting the best matching cards with source links; questions from definitions ("X: Y", "X הוא Y") and bold terms; teach-Lumi check by key-word coverage (states that it cannot detect errors); slides from the summary structure.

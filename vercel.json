@@ -44,6 +44,9 @@
     "api/lumi.js": {
       "maxDuration": 120
     },
+    "api/media.js": {
+      "maxDuration": 60
+    },
     "api/moodle.js": {
       "maxDuration": 30
     },

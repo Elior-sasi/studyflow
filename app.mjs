@@ -3,8 +3,9 @@ import * as M from './model.mjs';
 import { esc, speechText, diffWords, diffHTML, diffStats, retrieve } from './content.mjs';
 import { icon } from './icons.mjs';
 import * as V from './views.mjs';
-import { pptxToMarkdown, pdfToMarkdown } from './importers.mjs';
+import { pptxToMarkdown, pdfToMarkdown, imageToDataURL, pdfPageImages } from './importers.mjs';
 import * as Local from './local.mjs';
+import { recorderSupport, startRecording, transcriptMarkdown } from './recorder.mjs';
 import * as C from './cloud.mjs';
 
 // Handle a Google sign-in redirect before anything reads the URL hash.
@@ -75,6 +76,8 @@ const ui = {
   ai: { configured: null, verified: false, reason: '' },
   speech: { noteId: null, playing: false, error: '' },
   voice: { on: false, heard: '', error: '' },
+  rec: { state: 'idle', courseId: '', title: '', consent: false, segments: [], elapsed: 0, warning: '', ctl: null },
+  media: { transcribe: false, ocr: false, recorder: recorderSupport() },
   teach: { noteId: '', card: '', text: '', busy: false, feedback: null, forCard: '', error: '', via: '', dictating: false },
 };
 let session = null;
@@ -110,14 +113,14 @@ function applySettings() {
 
 // ---------- Routing ----------
 const TABS = [['home', 'בית', 'home'], ['courses', 'קורסים', 'book'], ['plan', 'תוכנית', 'calendar'], ['progress', 'התקדמות', 'chart'], ['more', 'עוד', 'more']];
-const TAB_OF = { home: 'home', lumi: 'home', courses: 'courses', course: 'courses', lesson: 'courses', plan: 'plan', progress: 'progress', more: 'more', practice: 'more', print: 'courses' };
+const TAB_OF = { home: 'home', lumi: 'home', courses: 'courses', course: 'courses', lesson: 'courses', plan: 'plan', progress: 'progress', more: 'more', practice: 'more', print: 'courses', record: 'courses' };
 function route() {
   let h = location.hash.slice(1);
   try { h = decodeURIComponent(h); } catch { h = ''; } // a malformed link opens the home screen instead of a blank page
   const [name, id = '', extra = ''] = h.split('/');
   return { name: TAB_OF[name] ? name : 'home', id, extra };
 }
-const TITLES = { home: 'בית', lumi: 'לומי', courses: 'הקורסים שלי', course: 'קורס', lesson: 'שיעור', plan: 'התוכנית שלי', progress: 'ההתקדמות שלי', more: 'עוד', practice: 'תרגול', print: 'הדפסה' };
+const TITLES = { home: 'בית', lumi: 'לומי', courses: 'הקורסים שלי', course: 'קורס', lesson: 'שיעור', plan: 'התוכנית שלי', progress: 'ההתקדמות שלי', more: 'עוד', practice: 'תרגול', print: 'הדפסה', record: 'הקלטת הרצאה' };
 
 // Slide a finger along the tab bar and the pill follows it, like HomeOn.
 const navDrag = { on: false, moved: false, x0: 0 };
@@ -185,7 +188,7 @@ function render(focus = false) {
   const env = { bytes: new Blob([raw || '']).size, canUndo: undoStack.length > 0, moodle: moodleConn(), account: C.session(), sync: { ...C.syncMeta(), ...cloud }, push: { support: C.pushSupport(), on: Boolean(C.pushState()) }, install: installPrompt ? 'prompt' : (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone) ? 'installed' : /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'ios' : /Android/.test(navigator.userAgent) ? 'android' : 'other' };
   const view = {
     home: () => V.home(state, ui), lumi: () => V.lumiView(state, ui), courses: () => V.courses(state, ui),
-    course: () => V.courseDetail(state, ui, r.id), lesson: () => V.lesson(state, ui, r.id), plan: () => V.plan(state, ui),
+    course: () => V.courseDetail(state, ui, r.id), lesson: () => V.lesson(state, ui, r.id), record: () => V.recordView(state, { ...ui, media: { ...ui.media, transcribe: ui.media.transcribe && ui.ai.verified } }, r.id), plan: () => V.plan(state, ui),
     progress: () => V.progress(state, ui), print: () => V.printView(state, ui, r.id), more: () => V.more(state, ui, env), practice: () => V.practice(state, ui),
   }[r.name];
   $('main').innerHTML = view();
@@ -258,10 +261,12 @@ function editNote(courseId, id, prefill = null) {
     <label for="f-text">תוכן הסיכום</label><textarea id="f-text" name="text" rows="12" required maxlength="200000" aria-describedby="text-hint">${esc(n?.text)}</textarea>
     <p class="hint" id="text-hint">שורה שמתחילה ב-"# " פותחת כרטיס חדש במצגת. "- " יוצר נקודה, ו-**טקסט** מודגש.</p>
     <label for="note-import">או ייבוא מקובץ: PDF, מצגת PowerPoint, TXT או Markdown</label><input id="note-import" type="file" accept=".pdf,.pptx,.txt,.md,application/pdf,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.presentationml.presentation">
-    <p class="hint">ממצגת PowerPoint נלקחים הכותרות, הנקודות והערות המרצה - כל שקופית הופכת לכרטיס. מ-PDF נלקח הטקסט, וכותרות גדולות פותחות כרטיס. תמונות וגרפים לא מיובאים, ו-PDF סרוק עדיין לא נתמך.</p>
+    <p class="hint">ממצגת PowerPoint נלקחים הכותרות, הנקודות והערות המרצה - כל שקופית הופכת לכרטיס. מ-PDF נלקח הטקסט, וכותרות גדולות פותחות כרטיס.${canOCR() ? ' PDF סרוק עובר זיהוי טקסט.' : ''}</p>
+    ${canOCR() ? `<label for="note-ocr">צילום דפים או תמונות (זיהוי טקסט)</label><input id="note-ocr" type="file" accept="image/*" multiple aria-describedby="ocr-hint">
+    <p class="hint" id="ocr-hint">אפשר לצלם דף, לוח או שקופית, או לבחור כמה תמונות. כל תמונה נשלחת לזיהוי טקסט (Gemini, ובגיבוי Groq) והופכת לכרטיס. כדאי לעבור על הטקסט - זיהוי של כתב יד או נוסחאות לא תמיד מדויק.</p>` : '<p class="hint">זיהוי טקסט מתמונות ומ-PDF סרוק דורש את לומי AI (במסך "עוד").</p>'}
     <input type="hidden" name="kind" id="f-kind-note" value="${esc(n?.kind || 'summary')}">`,
   f => {
-    const v = { id: (existing && n.id) || M.uid(), courseId: f.get('courseId'), title: f.get('title').trim(), text: f.get('text').trim(), updatedAt: new Date().toISOString(), position: existing && n.text === f.get('text').trim() ? n.position : 0, kind: ['summary', 'slides', 'podcast', 'import'].includes(f.get('kind')) ? f.get('kind') : 'summary' };
+    const v = { id: (existing && n.id) || M.uid(), courseId: f.get('courseId'), title: f.get('title').trim(), text: f.get('text').trim(), updatedAt: new Date().toISOString(), position: existing && n.text === f.get('text').trim() ? n.position : 0, kind: M.NOTE_KINDS.includes(f.get('kind')) ? f.get('kind') : 'summary' };
     if (!v.title || !v.text) throw Error('יש להזין כותרת ותוכן.');
     commit(d => {
       if (existing) {
@@ -523,12 +528,76 @@ async function aiInit() {
     if (ui.ai.configured && aiCode()) {
       try { await callLumi({ mode: 'ping' }); ui.ai.verified = true; } catch { ui.ai.verified = false; }
     }
+    try { const m = await fetch('/api/media', { cache: 'no-store' }).then(x => x.json()); ui.media.transcribe = Boolean(m.transcribe); ui.media.ocr = Boolean(m.ocr); } catch {}
   } catch {
     ui.ai.configured = false;
     ui.ai.reason = navigator.onLine ? 'שרת ה-AI לא נמצא בכתובת הזו.' : 'אין כרגע חיבור לרשת.';
   }
-  if (['more', 'lumi', 'home', 'lesson'].includes(route().name) && !$('editor').open) render();
+  if (['more', 'lumi', 'home', 'lesson', 'record', 'course'].includes(route().name) && !$('editor').open) render();
 }
+
+// ---------- Text recognition (OCR) ----------
+const canOCR = () => ui.media.ocr && ui.ai.verified;
+async function ocrImage(dataURL) {
+  const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 70_000);
+  try {
+    const r = await fetch('/api/media?op=ocr', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: aiCode(), image: dataURL }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Error(j.error === 'unauthorized' ? 'קוד הגישה של לומי שגוי.' : j.error === 'rate_limited' || j.error === 'provider_busy' ? 'שירות זיהוי הטקסט עמוס. נסו שוב בעוד דקה.' : 'זיהוי הטקסט נכשל.');
+    return j.text || '';
+  } catch (e) { throw e.name === 'AbortError' ? Error('זיהוי הטקסט לא ענה בזמן.') : e; }
+  finally { clearTimeout(t); }
+}
+/** OCR images one by one; each becomes a card. Failed pages are marked, not silently dropped. */
+async function ocrAll(images, label) {
+  const parts = [];
+  let failed = 0;
+  for (const [i, img] of images.entries()) {
+    $('form-error').textContent = `מזהה טקסט: ${i + 1} מתוך ${images.length}…`;
+    let text;
+    try { text = await ocrImage(img); } catch (e) { if (images.length === 1) throw e; failed++; parts.push(`# ${label} ${i + 1}\n(זיהוי הטקסט בעמוד הזה נכשל: ${e.message})`); continue; }
+    if (!text.trim()) { parts.push(`# ${label || 'תמונה'} ${i + 1}\n(לא נמצא טקסט)`); continue; }
+    parts.push(/^#\s/m.test(text) ? text.trim() : `# ${label || 'תמונה'}${images.length > 1 || label ? ' ' + (i + 1) : ''}\n${text.trim()}`);
+  }
+  $('form-error').textContent = failed ? `${failed} עמודים לא זוהו. הם מסומנים בטקסט.` : '';
+  return parts.join('\n\n');
+}
+function appendImported(md, name) {
+  const cur = $('f-text').value.trim();
+  $('f-text').value = (cur ? cur + '\n\n' : '') + md;
+  $('f-kind-note').value = 'import';
+  if (!$('f-title').value && name) $('f-title').value = name.replace(/\.[^.]+$/, '');
+}
+
+// ---------- Lecture recording and transcription ----------
+let recTick = null;
+const SEG_MIN = 4;
+async function transcribeSegment(seg) {
+  seg.status = 'sending'; renderRec();
+  try {
+    const c = state.courses.find(x => x.id === ui.rec.courseId);
+    const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 70_000);
+    const r = await fetch('/api/media?op=transcribe', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': seg.blob.type || 'audio/webm', 'x-lumi-code': aiCode(), 'x-context': encodeURIComponent(('הרצאה בקורס ' + (c?.name || '')).slice(0, 150)) }, body: seg.blob });
+    clearTimeout(t);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Error(j.error === 'rate_limited' || j.error === 'provider_busy' ? 'השירות עמוס' : j.error === 'unauthorized' ? 'קוד הגישה שגוי' : 'התמלול נכשל');
+    seg.text = j.text || ''; seg.status = 'done'; seg.blob = null; // audio is dropped as soon as it is transcribed
+    try { localStorage.setItem('studyflow-rec-draft', JSON.stringify({ courseId: ui.rec.courseId, title: ui.rec.title, segments: ui.rec.segments.map(x => ({ text: x.text || '' })) })); } catch {}
+  } catch (e) { seg.status = 'error'; seg.error = e.name === 'AbortError' ? 'לא התקבלה תשובה' : e.message; }
+  if (ui.rec.state === 'finishing' && ui.rec.segments.every(x => x.status === 'done' || x.status === 'error')) ui.rec.state = 'review';
+  renderRec();
+}
+const recQueue = [];
+let recBusy = false;
+async function pumpRec() {
+  if (recBusy) return;
+  recBusy = true;
+  while (recQueue.length) await transcribeSegment(recQueue.shift());
+  recBusy = false;
+}
+function renderRec() { if (route().name === 'record' && !$('editor').open) render(); }
+function stopRecTick() { clearInterval(recTick); recTick = null; }
+
 function lumiDocs() {
   const active = new Set(state.courses.filter(c => !c.archived && (!ui.lumiScope || c.id === ui.lumiScope)).map(c => c.id));
   return state.notes.filter(n => active.has(n.courseId)).map(n => ({ noteId: n.id, courseId: n.courseId, label: `${state.courses.find(c => c.id === n.courseId).name} · ${n.title}`, cards: M.noteCards(n) }));
@@ -805,6 +874,52 @@ const actions = {
     ui.teach.text = $('teach-text')?.value ?? ui.teach.text;
     ui.teach.dictating = true; ui.teach.error = '';
     render(); status('מכתיב. מדברים, ואחר כך לוחצים על "עצירת הכתבה".');
+  },
+  'rec-start': async courseId => {
+    if (ui.rec.state === 'recording') return;
+    const title = ($('rec-title')?.value || '').trim().slice(0, 200) || 'הרצאה';
+    if (!$('rec-consent')?.checked) { status('צריך לאשר שיש הסכמה להקלטה.'); $('rec-consent')?.focus(); return; }
+    ui.rec = { state: 'recording', courseId, title, consent: true, segments: [], elapsed: 0, warning: '', ctl: null };
+    try {
+      ui.rec.ctl = await startRecording({
+        segmentMs: SEG_MIN * 60_000,
+        onSegment: blob => { const seg = { n: ui.rec.segments.length, blob, status: 'waiting', text: '' }; ui.rec.segments.push(seg); recQueue.push(seg); pumpRec(); },
+        onStop: reason => {
+          stopRecTick();
+          if (reason === 'interrupted') ui.rec.warning = 'ההקלטה נעצרה: המיקרופון נלקח (שיחה, מעבר לאפליקציה אחרת או נעילת מסך). מה שהוקלט עד עכשיו נשמר לתמלול.';
+          ui.rec.state = ui.rec.segments.every(x => x.status === 'done' || x.status === 'error') ? 'review' : 'finishing';
+          status(reason === 'interrupted' ? 'ההקלטה נעצרה.' : 'ההקלטה הסתיימה. משלים את התמלול.');
+          renderRec();
+        },
+      });
+    } catch (e) {
+      ui.rec.state = 'idle';
+      render();
+      status(e?.name === 'NotAllowedError' ? 'אין הרשאה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן.' : 'לא ניתן להתחיל הקלטה במכשיר הזה.');
+      return;
+    }
+    render(); status('ההקלטה התחילה.');
+    recTick = setInterval(() => { ui.rec.elapsed = ui.rec.ctl?.elapsed() || 0; const el = $('rec-time'); if (el) el.textContent = V.clock(ui.rec.elapsed); }, 1000);
+  },
+  'rec-stop': () => { ui.rec.ctl?.stop(); },
+  'rec-retry': () => { for (const s of ui.rec.segments) if (s.status === 'error' && s.blob) { s.status = 'waiting'; recQueue.push(s); } if (ui.rec.state === 'review') ui.rec.state = 'finishing'; pumpRec(); renderRec(); },
+  'rec-save': () => {
+    const R = ui.rec, text = transcriptMarkdown(R.segments, SEG_MIN);
+    if (!text) { status('אין טקסט לשמירה. אולי ההקלטה הייתה שקטה או שהתמלול נכשל.'); return; }
+    const lost = R.segments.filter(x => x.status === 'error').length;
+    if (lost && !confirm(`${lost} קטעים לא תומללו ויאבדו. לשמור בלעדיהם?`)) return;
+    const v = { id: M.uid(), courseId: R.courseId, title: R.title, text, updatedAt: new Date().toISOString(), position: state.notes.filter(n => n.courseId === R.courseId).length, kind: 'lecture' };
+    commit(d => { d.notes.push(v); });
+    try { localStorage.removeItem('studyflow-rec-draft'); } catch {}
+    ui.rec = { state: 'idle', courseId: '', title: '', consent: false, segments: [], elapsed: 0, warning: '', ctl: null };
+    location.hash = 'lesson/' + v.id;
+    status('התמלול נשמר כשיעור. אפשר לבקש מלומי סיכום, שאלות או מצגת.', { undo: true });
+  },
+  'rec-discard': () => {
+    if (!confirm('למחוק את התמלול בלי לשמור?')) return;
+    try { localStorage.removeItem('studyflow-rec-draft'); } catch {}
+    ui.rec = { state: 'idle', courseId: '', title: '', consent: false, segments: [], elapsed: 0, warning: '', ctl: null };
+    render(); status('התמלול נמחק.');
   },
   'font-step': n => { const v = Math.max(16, Math.min(40, state.settings.font + Number(n))); commit(d => { d.settings.font = v; }, { undo: false }); render(); status(`גודל טקסט: ${v}`); },
   'test-voice': () => {
@@ -1240,6 +1355,16 @@ document.addEventListener('change', async e => {
     if (el.id === 'continuous') { commit(d => { d.settings.continuous = el.checked; }, { undo: false }); status(el.checked ? 'האזנה רציפה פועלת.' : 'האזנה רציפה כבויה.'); return; }
     if (el.id === 'lumi-scope') { ui.lumiScope = el.value; return; }
     if (el.id === 'backup-file') await importBackup(el.files[0]);
+    if (el.id === 'note-ocr') {
+      const files = [...el.files].slice(0, 30);
+      if (!files.length) return;
+      const images = [];
+      for (const [i, file] of files.entries()) { $('form-error').textContent = `מכין תמונה ${i + 1} מתוך ${files.length}…`; images.push(await imageToDataURL(file)); }
+      appendImported(await ocrAll(images, files.length > 1 ? 'תמונה' : ''), files.length === 1 ? files[0].name : '');
+      el.value = '';
+      status(`זוהה טקסט ב-${images.length === 1 ? 'תמונה אחת' : images.length + ' תמונות'}. כדאי לעבור על הטקסט לפני השמירה.`);
+      return;
+    }
     if (el.id === 'note-import') {
       const f = el.files[0];
       if (!f) return;
@@ -1257,7 +1382,19 @@ document.addEventListener('change', async e => {
       if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
         if (f.size > 60_000_000) throw Error('ה-PDF גדול מ-60 MB.');
         $('form-error').textContent = 'קורא את ה-PDF…';
-        const r = await pdfToMarkdown(await f.arrayBuffer());
+        const buf = await f.arrayBuffer();
+        let r;
+        try { r = await pdfToMarkdown(buf.slice(0)); }
+        catch (e) {
+          if (!e.scanned) throw e;
+          if (!canOCR()) throw Error('ה-PDF סרוק (תמונות של עמודים). כדי לזהות בו טקסט צריך את לומי AI - מזינים קוד גישה במסך "עוד".');
+          if (!confirm(`ה-PDF סרוק (${e.pages} עמודים). לזהות בו את הטקסט? כל עמוד נשלח לזיהוי טקסט${e.pages > 30 ? '. ייקראו 30 העמודים הראשונים' : ''}.`)) { $('form-error').textContent = ''; return; }
+          const { images, total } = await pdfPageImages(buf, { onPage: (p, n) => { $('form-error').textContent = `מכין עמוד ${p} מתוך ${n}…`; } });
+          const md = await ocrAll(images, 'עמוד');
+          appendImported(md, f.name);
+          status(`זוהה טקסט ב-${images.length} עמודים${total > images.length ? ` (מתוך ${total})` : ''}. כדאי לעבור על הטקסט לפני השמירה.`);
+          return;
+        }
         $('f-text').value = r.markdown;
         $('f-kind-note').value = 'import';
         if (!$('f-title').value) $('f-title').value = f.name.replace(/\.[^.]+$/, '');
@@ -1299,7 +1436,7 @@ window.addEventListener('storage', e => {
     state = next; raw = e.newValue; applySettings(); render(); status('הנתונים עודכנו מחלון אחר.');
   } catch { locked = true; storageError('נתוני האחסון השתנו לפורמט לא תקין. העריכה נעולה עד בדיקה ורענון.'); }
 });
-window.addEventListener('beforeunload', e => { if (session || $('editor').open) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (session || $('editor').open || ['recording', 'finishing', 'review'].includes(ui.rec.state)) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('pagehide', stopSpeech);
 window.addEventListener('online', () => { if (ui.ai.configured === false) aiInit(); });
 if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', () => {});

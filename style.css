@@ -367,3 +367,12 @@ ul.plain li { padding: .25rem 0; }
 .teach-result ul { margin: 0; padding-inline-start: 1.2rem; }
 .bubble ul.small a { display: inline-block; min-height: 24px; padding: .2rem 0; }
 .bubble ul.small li + li { margin-top: .3rem; }
+
+/* Lecture recording */
+.rec-time { font-size: clamp(2rem, 9vw, 3.2rem); font-weight: 800; font-variant-numeric: tabular-nums; margin: .2rem 0; direction: ltr; text-align: center; }
+.rec-dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; background: #ff453a; margin-inline-end: .45em; vertical-align: middle; animation: rec-pulse 1.4s ease-in-out infinite; }
+@keyframes rec-pulse { 50% { opacity: .35; } }
+html.reduce-motion .rec-dot { animation: none; }
+@media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
+.rec-live { white-space: pre-wrap; overflow-wrap: anywhere; }
+button.big { min-height: 56px; font-size: 1.1rem; padding-inline: 1.4rem; }
