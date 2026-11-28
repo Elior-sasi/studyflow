@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMediaHandler } from '../api/media.js';
+import { createMediaHandler, speechText } from '../api/media.js';
 import { transcriptMarkdown } from '../recorder.mjs';
 
 const env = { LUMI_ACCESS_CODE: 'code', GROQ_API_KEY: 'gsk_x', GEMINI_API_KEY: 'AIza-y' };
@@ -26,21 +26,30 @@ test('transcribe: needs the code, sends Hebrew Whisper, never keeps the key in t
   assert.equal(big.status, 413);
 });
 
-test('ocr: Gemini first, Groq vision when Gemini fails, "no text" becomes empty', async () => {
+test('ocr: Groq vision first, skips retired models, Gemini when Groq fails, "no text" becomes empty', async () => {
   const seen = [];
-  const h = createMediaHandler({ env, fetchImpl: async url => {
-    seen.push(url);
-    if (/googleapis/.test(url)) return new Response('{"error":{"message":"busy"}}', { status: 503 });
-    return new Response(JSON.stringify({ choices: [{ message: { content: '# כותרת\nטקסט – עם קו' } }] }), { status: 200 });
+  const h = createMediaHandler({ env, fetchImpl: async (url, init) => {
+    const b = init.body && typeof init.body === 'string' ? JSON.parse(init.body) : {};
+    seen.push(/googleapis/.test(url) ? 'gemini' : b.model);
+    if (/googleapis/.test(url)) return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '# כותרת\nטקסט – עם קו' }] } }] }), { status: 200 });
+    return new Response('{"error":{"message":"model not found"}}', { status: 404 });
   } });
   const body = JSON.stringify({ code: 'code', image: 'data:image/jpeg;base64,' + 'A'.repeat(100) });
   const r = await h.POST(req('ocr', { headers: { 'content-type': 'application/json' }, body }));
-  assert.deepEqual(await r.json(), { text: '# כותרת\nטקסט - עם קו', via: 'Groq' });
-  assert.equal(seen.length, 2);
+  assert.deepEqual(await r.json(), { text: '# כותרת\nטקסט - עם קו', via: 'Gemini' });
+  assert.deepEqual(seen, ['qwen/qwen3.8-27b', 'qwen/qwen3.6-27b', 'gemini']);
+  const groq = createMediaHandler({ env, fetchImpl: async () => new Response(JSON.stringify({ choices: [{ message: { content: '<think>x</think>שורה' } }] }), { status: 200 }) });
+  assert.deepEqual(await (await groq.POST(req('ocr', { headers: { 'content-type': 'application/json' }, body }))).json(), { text: 'שורה', via: 'Groq' });
   assert.equal((await h.POST(req('ocr', { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: 'code', image: 'http://evil/x.png' }) }))).status, 400);
   const none = createMediaHandler({ env: { ...env, GROQ_API_KEY: '' }, fetchImpl: async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'אין טקסט' }] } }] }), { status: 200 }) });
   assert.deepEqual(await (await none.POST(req('ocr', { headers: { 'content-type': 'application/json' }, body }))).json(), { text: '', via: 'Gemini' });
   assert.deepEqual(await (await none.GET()).json(), { transcribe: false, ocr: true });
+});
+
+test('speech text drops silence hallucinations', () => {
+  assert.equal(speechText({ text: 'תודה רבה.', segments: [{ text: 'תודה רבה.', no_speech_prob: 0.2, avg_logprob: -0.3 }] }), '');
+  assert.equal(speechText({ segments: [{ text: 'שלום', no_speech_prob: 0.1, avg_logprob: -0.2 }, { text: 'רעש', no_speech_prob: 0.9, avg_logprob: -1.2 }] }), 'שלום');
+  assert.equal(speechText({ text: 'המרצה דיבר. תודה רבה.' }), 'המרצה דיבר. תודה רבה.');
 });
 
 test('transcript groups segments into cards with minute ranges and skips empty ones', () => {

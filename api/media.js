@@ -1,6 +1,6 @@
 // Lecture transcription (speech to text) and text recognition from images (OCR).
 // POST /api/media?op=transcribe  raw audio body (audio/*), header x-lumi-code. Uses Groq Whisper (GROQ_API_KEY).
-// POST /api/media?op=ocr         JSON { code, image: "data:image/jpeg;base64,..." }. Gemini vision, then Groq vision.
+// POST /api/media?op=ocr         JSON { code, image: "data:image/jpeg;base64,..." }. Groq vision, then Gemini (OCR_PROVIDER=gemini swaps).
 // Keys stay on the server. Audio and images are forwarded once and never stored.
 import { createHash, timingSafeEqual } from 'node:crypto';
 
@@ -21,6 +21,18 @@ const clean = s => String(s || '').replace(/(gsk|sk-or)[-_\w]+|AIza[\w-]+|AQ\.[\
 const AUDIO_TYPES = /^audio\/(webm|mp4|m4a|x-m4a|mpeg|mp3|ogg|wav|aac)\b/i;
 const EXT = { webm: 'webm', mp4: 'm4a', m4a: 'm4a', 'x-m4a': 'm4a', mpeg: 'mp3', mp3: 'mp3', ogg: 'ogg', wav: 'wav', aac: 'm4a' };
 
+// Whisper invents short phrases over silence or noise ("תודה רבה", "תודה שצפיתם"). Drop segments it marks as
+// probably not speech, and drop a whole answer that is only such a stock phrase.
+const STOCK = /^(?:תודה(?: רבה)?(?: שצפיתם| על הצפייה| לכם)?|כתוביות(?: ותרגום)?[^.]*|תרגום[^.]*|thank you(?: for watching)?|thanks for watching|you)[.!…\s]*$/i;
+export function speechText(d) {
+  const segs = Array.isArray(d?.segments) ? d.segments : null;
+  const text = segs
+    ? segs.filter(x => !(x.no_speech_prob > 0.6 && x.avg_logprob < -0.5) && !(x.compression_ratio > 2.6)).map(x => String(x.text || '').trim()).filter(Boolean).join(' ')
+    : String(d?.text || '');
+  const t = text.replace(/\s+/g, ' ').trim();
+  return STOCK.test(t) ? '' : t;
+}
+
 export const OCR_PROMPT = 'העתק במדויק את כל הטקסט שמופיע בתמונה, בסדר הקריאה הנכון (עברית מימין לשמאל). שמור כותרות בשורות נפרדות שמתחילות ב-"# ", ורשימות עם "- ". נוסחאות כתוב בטקסט רגיל קריא (למשל x^2 + 3). אם יש תרשים או גרף, הוסף בסוף שורה אחת שמתחילה ב-"תיאור תרשים:" ומתארת אותו בקצרה. אל תוסיף הסברים משלך, אל תתרגם ואל תשלים טקסט שלא מופיע. אם אין טקסט בתמונה, החזר רק: אין טקסט';
 
 export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
@@ -38,7 +50,7 @@ export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
     form.append('file', new Blob([audio], { type: type.split(';')[0] }), 'segment.' + (EXT[sub] || 'webm'));
     form.append('model', env.WHISPER_MODEL || 'whisper-large-v3');
     form.append('language', 'he');
-    form.append('response_format', 'json');
+    form.append('response_format', 'verbose_json');
     form.append('temperature', '0');
     const context = decodeURIComponent(request.headers.get('x-context') || '').slice(0, 200);
     if (context) form.append('prompt', context);
@@ -49,8 +61,7 @@ export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
         const e = await r.json().catch(() => ({}));
         return json(r.status === 429 ? 429 : 502, { error: r.status === 429 ? 'provider_busy' : 'provider_error', upstream: r.status, detail: clean(e.error?.message) });
       }
-      const d = await r.json();
-      return json(200, { text: String(d.text || '').trim(), via: 'Groq Whisper' });
+      return json(200, { text: speechText(await r.json()), via: 'Groq Whisper' });
     } catch { return json(504, { error: 'provider_unreachable' }); }
     finally { clearTimeout(timer); }
   }
@@ -62,7 +73,8 @@ export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
     const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(b?.image || '');
     if (!m || m[2].length > IMAGE_MAX) return json(400, { error: 'invalid_request' });
     if (!sameSecret(b.code, env.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
-    const order = [env.GEMINI_API_KEY && 'gemini', env.GROQ_API_KEY && 'groq'].filter(Boolean);
+    const both = [env.GROQ_API_KEY && 'groq', env.GEMINI_API_KEY && 'gemini'].filter(Boolean);
+    const order = env.OCR_PROVIDER === 'gemini' ? both.reverse() : both;
     let last = null;
     for (const p of order) {
       const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), order.length > 1 && p === order[0] ? 30_000 : 50_000);
@@ -75,11 +87,14 @@ export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
           });
           if (r.ok) out = ((await r.json()).candidates?.[0]?.content?.parts || []).map(x => x.text || '').join('');
         } else {
-          r = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', {
-            method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.GROQ_API_KEY },
-            body: JSON.stringify({ model: env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct', temperature: 0, max_tokens: 6000, messages: [{ role: 'user', content: [{ type: 'text', text: OCR_PROMPT }, { type: 'image_url', image_url: { url: b.image } }] }] }),
-          });
-          if (r.ok) out = (await r.json()).choices?.[0]?.message?.content || '';
+          // Groq retires vision models often: try the configured one, then current ones, skipping "model not found".
+          for (const model of [...new Set([env.GROQ_VISION_MODEL, 'qwen/qwen3.8-27b', 'qwen/qwen3.6-27b'].filter(Boolean))]) {
+            const body = { model, temperature: 0, max_tokens: 6000, messages: [{ role: 'user', content: [{ type: 'text', text: OCR_PROMPT }, { type: 'image_url', image_url: { url: b.image } }] }] };
+            r = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.GROQ_API_KEY }, body: JSON.stringify({ ...body, reasoning_format: 'hidden' }) });
+            if (r.status === 400) r = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.GROQ_API_KEY }, body: JSON.stringify(body) });
+            if (r.status !== 404) break;
+          }
+          if (r.ok) out = String((await r.json()).choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '');
         }
         if (r.ok) {
           out = out.replace(/[–—]/g, '-').trim();
