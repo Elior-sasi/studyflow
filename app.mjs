@@ -1017,11 +1017,11 @@ const actions = {
     status(`היומן עודכן: ${r.created} נוספו, ${r.updated} עודכנו, ${r.removed} הוסרו (${r.total} אירועים של StudyFlow).`);
   },
   'push-enable': async () => {
-    if (!C.session()) throw Error('צריך להתחבר עם Google ולהפעיל סנכרון, כי התזכורת נשלחת מהשרת לפי הנתונים בענן.');
+    if (!isNative && !C.session()) throw Error('צריך להתחבר עם Google ולהפעיל סנכרון, כי התזכורת נשלחת מהשרת לפי הנתונים בענן.');
     await C.enablePush(state); render(); status('תזכורת הבוקר הופעלה במכשיר הזה.');
   },
   'push-disable': async () => { await C.disablePush(); render(); status('התזכורות כבויות במכשיר הזה.'); },
-  'push-test': async () => { await syncNow({}); const n = await C.testPush(); status(n ? 'נשלחה התראת בדיקה. היא אמורה להופיע בעוד כמה שניות.' : 'ההתראה לא נשלחה.'); },
+  'push-test': async () => { if (!isNative) await syncNow({}); const n = await C.testPush(); status(n ? 'נשלחה התראת בדיקה. היא אמורה להופיע בעוד כמה שניות.' : 'ההתראה לא נשלחה.'); },
   'export-ics': () => { download(M.toICS(state), 'studyflow-' + M.today() + '.ics', 'text/calendar;charset=utf-8'); status('קובץ היומן מוכן. פותחים אותו כדי להוסיף את המועדים ליומן.'); },
   export: exportBackup,
   'export-raw': () => { const get = k => { try { return localStorage.getItem(k); } catch { return null; } }; download(JSON.stringify({ current: get(KEY), previousSchema: get(KEY + '-pre-v3'), legacy: get('studyflow'), recovery: get(KEY + '-recovery') }, null, 2), 'studyflow-original-data.json'); status('עותק נתוני המקור הוכן להורדה.'); },

@@ -202,7 +202,7 @@ const digestFor = (data, at) => { const next = new Date(at); next.setDate(next.g
 /** Android app: keep the next two weeks of morning reminders in step with the data. */
 export async function refreshMornings(data) { if (isNative && pushState()) await scheduleMornings(data, digestFor); }
 export function pushSupport() {
-  if (isNative) return 'ok';
+  if (isNative) return 'native';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
     const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
