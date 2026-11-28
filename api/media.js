@@ -97,7 +97,7 @@ export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
           if (r.ok) out = String((await r.json()).choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '');
         }
         if (r.ok) {
-          out = out.replace(/[–—]/g, '-').trim();
+          out = out.replace(/[–—]/g, '-').replace(/^\s*תיאור תרשים:\s*(?:אין|לא (?:קיים|נמצא|מופיע))[^\n]*$/gm, '').trim();
           return json(200, { text: /^אין טקסט\.?$/.test(out) ? '' : out, via: p === 'gemini' ? 'Gemini' : 'Groq' });
         }
         last = { status: r.status, detail: clean((await r.json().catch(() => ({}))).error?.message) };

@@ -38,7 +38,7 @@ test('ocr: Groq vision first, skips retired models, Gemini when Groq fails, "no 
   const r = await h.POST(req('ocr', { headers: { 'content-type': 'application/json' }, body }));
   assert.deepEqual(await r.json(), { text: '# כותרת\nטקסט - עם קו', via: 'Gemini' });
   assert.deepEqual(seen, ['qwen/qwen3.8-27b', 'qwen/qwen3.6-27b', 'gemini']);
-  const groq = createMediaHandler({ env, fetchImpl: async () => new Response(JSON.stringify({ choices: [{ message: { content: '<think>x</think>שורה' } }] }), { status: 200 }) });
+  const groq = createMediaHandler({ env, fetchImpl: async () => new Response(JSON.stringify({ choices: [{ message: { content: '<think>x</think>שורה\n\nתיאור תרשים: אין תרשים בתמונה.' } }] }), { status: 200 }) });
   assert.deepEqual(await (await groq.POST(req('ocr', { headers: { 'content-type': 'application/json' }, body }))).json(), { text: 'שורה', via: 'Groq' });
   assert.equal((await h.POST(req('ocr', { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: 'code', image: 'http://evil/x.png' }) }))).status, 400);
   const none = createMediaHandler({ env: { ...env, GROQ_API_KEY: '' }, fetchImpl: async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'אין טקסט' }] } }] }), { status: 200 }) });
