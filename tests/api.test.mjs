@@ -143,7 +143,9 @@ test('slides and podcast modes: grounded prompts and defensive parsing', async (
 });
 
 test('free fallback chain: busy Gemini hands over to Groq (OpenAI-compatible), keys only in headers', async () => {
-  const genv = { GEMINI_API_KEY: 'AIza-x', GROQ_API_KEY: 'gsk_secret', OPENROUTER_API_KEY: 'sk-or-x', LUMI_ACCESS_CODE: env.LUMI_ACCESS_CODE };
+  const base = { GEMINI_API_KEY: 'AIza-x', GROQ_API_KEY: 'gsk_secret', OPENROUTER_API_KEY: 'sk-or-x', LUMI_ACCESS_CODE: env.LUMI_ACCESS_CODE };
+  assert.deepEqual((await (await createHandler({ env: base }).GET()).json()).providers, ['Groq', 'Gemini', 'OpenRouter'], 'Groq first by default');
+  const genv = { ...base, LUMI_PROVIDER: 'gemini' };
   const seen = [];
   const f = async (url, init) => {
     seen.push(url);

@@ -2,7 +2,7 @@
 // Secrets stay on the server as Vercel environment variables:
 //   LUMI_ACCESS_CODE + GEMINI_API_KEY (Google Gemini)  or  LUMI_ACCESS_CODE + ANTHROPIC_API_KEY (Claude).
 //   Optional free fallbacks: GROQ_API_KEY (GROQ_MODEL), OPENROUTER_API_KEY (OPENROUTER_MODEL). Providers are tried in order
-//   gemini -> groq -> openrouter -> anthropic; LUMI_PROVIDER moves one to the front; LUMI_MODEL overrides the Gemini/Claude model.
+//   groq -> gemini -> openrouter -> anthropic; LUMI_PROVIDER moves one to the front; LUMI_MODEL overrides the Gemini/Claude model.
 // Without a provider key and an access code, the endpoint reports "not configured" and the app stays in local mode.
 import { createHash, timingSafeEqual } from 'node:crypto';
 
@@ -131,7 +131,7 @@ const LABELS = { gemini: 'Gemini', groq: 'Groq', openrouter: 'OpenRouter', anthr
 /** Ordered provider chain: LUMI_PROVIDER first if set, then every other provider that has a key. */
 export function providersOf(env) {
   const want = String(env.LUMI_PROVIDER || '').toLowerCase();
-  const order = [want, 'gemini', 'groq', 'openrouter', 'anthropic'].filter((p, i, a) => KEYS[p] && a.indexOf(p) === i);
+  const order = [want, 'groq', 'gemini', 'openrouter', 'anthropic'].filter((p, i, a) => KEYS[p] && a.indexOf(p) === i);
   return order.filter(p => env[KEYS[p]]);
 }
 export function providerOf(env) {
