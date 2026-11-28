@@ -107,7 +107,7 @@ test('Gemini provider: chosen automatically, key in header only, response parsed
   assert.deepEqual(calls[0].body.contents.map(c => c.role), ['user', 'model', 'user']);
   assert.match(calls[0].body.systemInstruction.parts[0].text, /סטיית תקן מודדת פיזור/);
   const q = await h.POST(post({ code: env.LUMI_ACCESS_CODE, mode: 'questions', sources: [{ label: 'a', text: 'b' }] }, ipHeader()));
-  assert.equal(calls[1].body.generationConfig.responseMimeType, 'application/json');
+  assert.equal(calls[1].body.generationConfig.responseMimeType, undefined, 'short JSON answers use plain text mode (faster)');
   assert.equal(q.status, 502, 'non-JSON answer for questions is rejected');
   const failing = createHandler({ env: genv, fetchImpl: async () => new Response('{}', { status: 429 }) });
   assert.deepEqual(await (await failing.POST(post(chat(), ipHeader()))).json(), { error: 'provider_busy', upstream: 429, detail: '' });
