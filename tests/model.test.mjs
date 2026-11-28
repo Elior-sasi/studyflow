@@ -7,7 +7,7 @@ function fixture() {
   d.courses.push({ id: 'c1', name: 'סטטיסטיקה', description: '', instructor: 'ד״ר כהן', color: 'blue', icon: 'chart', archived: false, examDate: '', ext: '' });
   d.notes.push({ id: 'n1', courseId: 'c1', title: 'סיכום', text: '# התפלגות נורמלית\nמוגדרת על ידי ממוצע וסטיית תקן\n\n# משפט הגבול המרכזי\nממוצעים של מדגמים גדולים מתקרבים להתפלגות נורמלית', updatedAt: '2026-11-04T10:00:00Z', position: 0, kind: 'summary' });
   d.questions.push({ id: 'q1', courseId: 'c1', prompt: 'שאלה', answer: 'תשובה' });
-  d.tasks.push({ id: 't1', courseId: 'c1', title: 'מטלה', date: '2026-11-05', planned: '2026-11-04', minutes: 20, done: false, kind: 'assignment', time: '', doneAt: '', ext: '' });
+  d.tasks.push({ id: 't1', courseId: 'c1', title: 'מטלה', date: '2026-11-05', planned: '2026-11-04', minutes: 20, done: false, kind: 'assignment', time: '', doneAt: '', ext: '', auto: false });
   d.glossary.push({ id: 'g1', courseId: 'c1', term: 'ממוצע', original: 'Mean', definition: 'סכום חלקי מספר ערכים' });
   return d;
 }

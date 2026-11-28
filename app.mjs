@@ -298,7 +298,7 @@ function editTask(id, preset = {}) {
     <label for="f-minutes">זמן מתוכנן בדקות</label><input id="f-minutes" name="minutes" type="number" inputmode="numeric" required min="5" max="480" value="${t?.minutes || (preset.kind === 'break' ? 10 : state.settings.minutes)}">
     ${t ? `<div class="actions">${`<button type="button" class="danger" data-action="delete-task" data-id="${esc(t.id)}">${icon('trash')} מחיקה</button>`}</div>` : ''}`,
   f => {
-    const v = { id: t?.id || M.uid(), kind: f.get('kind'), courseId: f.get('courseId'), title: f.get('title').trim(), planned: f.get('planned'), time: f.get('time'), date: f.get('date'), minutes: Number(f.get('minutes')), done: t?.done || false, doneAt: t?.doneAt || '' };
+    const v = { id: t?.id || M.uid(), kind: f.get('kind'), courseId: f.get('courseId'), title: f.get('title').trim(), planned: f.get('planned'), time: f.get('time'), date: f.get('date'), minutes: Number(f.get('minutes')), done: t?.done || false, doneAt: t?.doneAt || '', ext: t?.ext || '', auto: false };
     if (!v.courseId && v.kind !== 'break') throw Error('יש לבחור קורס (רק הפסקה יכולה להיות ללא קורס).');
     commit(d => { if (t) d.tasks[findIndex(d.tasks, t.id, 'המשימה הוסרה בחלון אחר.')] = v; else d.tasks.push(v); });
     return t ? 'עודכן.' : 'נוסף לתוכנית.';
@@ -651,6 +651,20 @@ const actions = {
     commit(d => { const t = d.tasks.find(x => x.id === id); if (t) { t.done = !t.done; t.doneAt = t.done ? M.today() : ''; } });
     const t = state.tasks.find(x => x.id === id);
     render(); status(t?.done ? `"${t.title}" סומנה כבוצעה.` : 'הסימון בוטל.', { undo: true });
+  },
+  'auto-plan': () => {
+    const p = M.autoPlan(state);
+    if (!p.exams.length) { status('אין מבחנים ב-60 הימים הקרובים.'); return; }
+    openEditor('תכנון אוטומטי לפני המבחנים', V.autoPlanPreview(state, p), p.sessions.length || p.replaced.length ? () => {
+      commit(d => M.applyPlan(d, M.autoPlan(d)));
+      return p.sessions.length ? `נוספו ${p.sessions.length} מפגשי לימוד לתוכנית.` : 'התכנון עודכן.';
+    } : null, { submitLabel: 'הוספה לתוכנית' });
+  },
+  'auto-plan-clear': () => {
+    const n = state.tasks.filter(t => t.auto && !t.done && t.planned >= M.today()).length;
+    if (!n || !confirm(`להסיר ${n} מפגשי לימוד אוטומטיים שעוד לא בוצעו? משימות שהוספת בעצמך נשארות.`)) return;
+    commit(d => { d.tasks = d.tasks.filter(t => !(t.auto && !t.done && t.planned >= M.today())); });
+    render(); status('התכנון האוטומטי הוסר.', { undo: true });
   },
   'plan-here': id => { commit(d => { const t = d.tasks.find(x => x.id === id); if (t) t.planned = ui.planDate; }); render(); status('שובץ ליום הזה.', { undo: true }); },
   'edit-question': id => editQuestion(id), 'edit-question-existing': id => editQuestion('', id), 'delete-question': id => deleteItem('questions', id, 'השאלה'),
@@ -1159,6 +1173,7 @@ document.addEventListener('change', async e => {
       status('ההגדרה נשמרה.');
       return;
     }
+    if (el.id === 'shabbat') { commit(d => { d.settings.shabbat = el.checked; }, { undo: false }); status(el.checked ? 'התכנון האוטומטי לא ישבץ לימוד בשבת.' : 'התכנון האוטומטי ישבץ גם בשבת.'); return; }
     if (el.id === 'continuous') { commit(d => { d.settings.continuous = el.checked; }, { undo: false }); status(el.checked ? 'האזנה רציפה פועלת.' : 'האזנה רציפה כבויה.'); return; }
     if (el.id === 'lumi-scope') { ui.lumiScope = el.value; return; }
     if (el.id === 'backup-file') await importBackup(el.files[0]);

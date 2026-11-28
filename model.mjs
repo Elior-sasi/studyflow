@@ -30,7 +30,7 @@ function addDays(date, n) {
 }
 
 export function defaultSettings() {
-  return { font: 17, contrast: false, minutes: 20, dailyGoal: 30, address: 'n', name: '', institution: '', speechRate: 1, theme: 'dark', motion: 'system', continuous: false };
+  return { font: 17, contrast: false, minutes: 20, dailyGoal: 30, address: 'n', name: '', institution: '', speechRate: 1, theme: 'dark', motion: 'system', continuous: false, shabbat: false };
 }
 export function emptyState() {
   return { version: VERSION, courses: [], notes: [], materials: [], tasks: [], questions: [], sessions: [], reviews: [], glossary: [], reads: [], settings: defaultSettings() };
@@ -80,8 +80,8 @@ export function validate(input) {
     if (!(belongs(n) && str(n.title, 200) && n.title.trim() && str(n.text, 200000) && str(n.updatedAt, 40) && Number.isFinite(Date.parse(n.updatedAt)) && okVersions && Number.isInteger(n.position) && num(n.position, 0, 400))) fail();
   }
   for (const t of d.tasks) {
-    t.kind ??= 'assignment'; t.time ??= ''; t.doneAt ??= ''; t.ext ??= '';
-    if (!str(t.ext, 300)) fail();
+    t.kind ??= 'assignment'; t.time ??= ''; t.doneAt ??= ''; t.ext ??= ''; t.auto ??= false;
+    if (!str(t.ext, 300) || typeof t.auto !== 'boolean') fail();
     const courseOk = t.kind === 'break' ? (t.courseId === '' || belongs(t)) : belongs(t);
     if (!(courseOk && str(t.title, 200) && t.title.trim() && (!t.date || validDate(t.date)) && typeof t.done === 'boolean' && num(t.minutes, 5, 480) && (!t.planned || validDate(t.planned)) && TASK_KINDS.includes(t.kind) && validTime(t.time) && (t.doneAt === '' || validDate(t.doneAt)))) fail();
   }
@@ -99,14 +99,14 @@ export function validate(input) {
   if (!d.reads.every(r => notes.get(r.noteId)?.courseId === r.courseId && str(r.card, 16) && /^[0-9a-f]{8}$/.test(r.card) && validDate(r.date))) fail();
 
   const s = { ...defaultSettings(), ...(d.settings || {}) };
-  if (!(num(s.font, 16, 40) && typeof s.contrast === 'boolean' && num(s.minutes, 5, 120) && num(s.dailyGoal, 5, 480) && ['m', 'f', 'n'].includes(s.address) && str(s.name, 150) && str(s.institution, 150) && num(s.speechRate, 0.5, 2) && ['dark', 'light'].includes(s.theme) && ['system', 'reduce'].includes(s.motion) && typeof s.continuous === 'boolean')) fail();
+  if (!(num(s.font, 16, 40) && typeof s.contrast === 'boolean' && num(s.minutes, 5, 120) && num(s.dailyGoal, 5, 480) && ['m', 'f', 'n'].includes(s.address) && str(s.name, 150) && str(s.institution, 150) && num(s.speechRate, 0.5, 2) && ['dark', 'light'].includes(s.theme) && ['system', 'reduce'].includes(s.motion) && typeof s.continuous === 'boolean' && typeof s.shabbat === 'boolean')) fail();
 
   // Copy only known fields. Unknown properties never reach application state.
   const keys = {
     courses: ['id', 'name', 'description', 'instructor', 'color', 'icon', 'archived', 'examDate', 'ext'],
     notes: ['id', 'courseId', 'title', 'text', 'updatedAt', 'versions', 'position', 'kind'],
     materials: ['id', 'courseId', 'title', 'kind', 'url', 'data', 'filename'],
-    tasks: ['id', 'courseId', 'title', 'date', 'planned', 'minutes', 'done', 'kind', 'time', 'doneAt', 'ext'],
+    tasks: ['id', 'courseId', 'title', 'date', 'planned', 'minutes', 'done', 'kind', 'time', 'doneAt', 'ext', 'auto'],
     questions: ['id', 'courseId', 'prompt', 'answer'],
     sessions: ['id', 'courseId', 'minutes', 'date'],
     reviews: ['id', 'questionId', 'correct', 'date'],
@@ -412,4 +412,93 @@ export function mergeMoodle(d, snapshot, pick, now = new Date()) {
 /** Convert generated slides [{title, bullets[], notes}] into lesson markdown. */
 export function slidesToMarkdown(slides) {
   return slides.map(s => `# ${s.title}\n${(s.bullets || []).map(b => '- ' + b).join('\n')}${s.notes ? '\n\n' + s.notes : ''}`).join('\n\n');
+}
+
+// ---------- Exams, readiness and automatic planning ----------
+const dayDiff = (a, b) => Math.round((Date.parse(b + 'T12:00:00') - Date.parse(a + 'T12:00:00')) / 86400000);
+const CARD_MIN = 2, QUESTION_MIN = 2;
+
+/** The nearest exam after `date` for each active course, from the course exam date or an open exam task. */
+export function upcomingExams(d, date = today()) {
+  const out = [];
+  for (const c of d.courses.filter(c => !c.archived)) {
+    const dates = [c.examDate, ...d.tasks.filter(t => t.kind === 'exam' && !t.done && t.courseId === c.id).map(t => t.date || t.planned)].filter(x => x && x > date).sort();
+    if (dates.length) out.push({ courseId: c.id, date: dates[0], days: dayDiff(date, dates[0]) });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function lastAnswers(d, courseId) {
+  const qs = d.questions.filter(q => q.courseId === courseId), last = new Map();
+  for (const r of d.reviews) last.set(r.questionId, r.correct);
+  return { total: qs.length, practiced: qs.filter(q => last.has(q.id)).length, mastered: qs.filter(q => last.get(q.id) === true).length };
+}
+
+/** Minutes still needed from the material itself: unread cards plus questions not yet answered correctly. */
+export function studyEstimate(d, courseId) {
+  const p = courseProgress(d, courseId), a = lastAnswers(d, courseId);
+  return (p.total - p.read) * CARD_MIN + (a.total - a.mastered) * QUESTION_MIN;
+}
+
+/** Exam readiness from recorded data only. No prediction or invented score. */
+export function readiness(d, courseId, date = today()) {
+  const exam = upcomingExams(d, date).find(e => e.courseId === courseId) || null;
+  const planned = exam ? d.tasks.filter(t => !t.done && t.kind === 'study' && t.courseId === courseId && t.planned && t.planned >= date && t.planned < exam.date).reduce((a, t) => a + t.minutes, 0) : 0;
+  return { coverage: courseProgress(d, courseId), answers: lastAnswers(d, courseId), exam, estimate: studyEstimate(d, courseId), planned };
+}
+
+/**
+ * Propose study sessions before upcoming exams. Pure: returns a proposal, never changes state.
+ * Existing open automatic sessions from today on are replaced; manual items are kept and their
+ * minutes count against the daily goal. Each exam gets a final review the day before.
+ */
+export function autoPlan(d, date = today(), { horizon = 60 } = {}) {
+  const exams = upcomingExams(d, date).filter(e => e.days <= horizon);
+  const replaced = d.tasks.filter(t => t.auto && !t.done && t.planned && t.planned >= date);
+  const kept = d.tasks.filter(t => !replaced.includes(t));
+  const len = d.settings.minutes, goal = d.settings.dailyGoal;
+  const cap = new Map();
+  const capOf = day => cap.has(day) ? cap.get(day) : goal - kept.filter(t => !t.done && t.kind !== 'break' && t.planned === day).reduce((a, t) => a + t.minutes, 0);
+  const use = (day, m) => cap.set(day, capOf(day) - m);
+  const sessions = [], skipped = [], shortfall = [], need = new Map();
+  const name = id => d.courses.find(c => c.id === id)?.name || '';
+  for (const e of exams) {
+    const est = studyEstimate(d, e.courseId);
+    const manual = kept.filter(t => !t.done && t.kind === 'study' && t.courseId === e.courseId && t.planned >= date && t.planned < e.date).reduce((a, t) => a + t.minutes, 0);
+    if (!est && !courseProgress(d, e.courseId).total && !d.questions.some(q => q.courseId === e.courseId)) { skipped.push({ courseId: e.courseId, exam: e.date, reason: 'אין בקורס סיכומים או שאלות, ולכן אי אפשר להעריך כמה ללמוד.' }); continue; }
+    let last = addDays(e.date, -1);
+    if (d.settings.shabbat && new Date(last + 'T12:00:00').getDay() === 6) last = addDays(last, -1);
+    if (last >= date && capOf(last) >= 5) { const m = Math.min(len, capOf(last)); use(last, m); sessions.push({ courseId: e.courseId, date: last, minutes: m, title: `חזרה לפני המבחן: ${name(e.courseId)}` }); }
+    need.set(e.courseId, Math.max(0, est - manual));
+  }
+  const end = exams.length ? exams.at(-1).date : date;
+  const rest = day => d.settings.shabbat && new Date(day + 'T12:00:00').getDay() === 6;
+  const studyDays = (from, to) => { let n = 0; for (let x = from; x < to; x = addDays(x, 1)) if (!rest(x)) n++; return Math.max(1, n); };
+  for (let day = date; day < end; day = addDays(day, 1)) {
+    if (rest(day)) continue;
+    // Spread the work evenly over the days left (spaced study), most urgent course first, one session per course per day.
+    const open = exams.filter(e => e.date > day && need.get(e.courseId) > 0)
+      .sort((a, b) => need.get(b.courseId) / studyDays(day, b.date) - need.get(a.courseId) / studyDays(day, a.date));
+    for (const e of open) {
+      const room = Math.floor(capOf(day) / 5) * 5;
+      if (room < 5) break;
+      const share = Math.ceil(need.get(e.courseId) / studyDays(day, addDays(e.date, -1) > day ? addDays(e.date, -1) : e.date) / 5) * 5;
+      const all = Math.ceil(need.get(e.courseId) / 5) * 5;
+      let m = Math.min(room, len, Math.max(15, share), all);
+      if (all - m > 0 && all - m < 10 && all <= room) m = all; // no tiny leftover session
+      use(day, m); need.set(e.courseId, need.get(e.courseId) - m);
+      sessions.push({ courseId: e.courseId, date: day, minutes: m, title: `לימוד לקראת המבחן: ${name(e.courseId)}` });
+    }
+  }
+  for (const e of exams) if (need.get(e.courseId) > 0) shortfall.push({ courseId: e.courseId, exam: e.date, minutes: need.get(e.courseId) });
+  sessions.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+  return { exams, sessions, skipped, shortfall, replaced: replaced.map(t => t.id) };
+}
+
+/** Apply an autoPlan proposal to a draft state. */
+export function applyPlan(d, plan) {
+  const gone = new Set(plan.replaced);
+  d.tasks = d.tasks.filter(t => !gone.has(t.id));
+  for (const s of plan.sessions) d.tasks.push({ id: uid(), courseId: s.courseId, title: s.title, date: '', planned: s.date, minutes: s.minutes, done: false, kind: 'study', time: '', doneAt: '', ext: '', auto: true });
+  return d;
 }

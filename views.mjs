@@ -4,7 +4,7 @@ import { esc, formatBody, diffHTML } from './content.mjs';
 import { icon, lumi, ICON_LABELS, COLOR_LABELS } from './icons.mjs';
 import {
   COLORS, ICONS, today, weekDates, monthGrid, formatMinutes, noteCards, noteProgress, courseProgress, overallCoverage,
-  streak, periodStats, recommend, dayItems, reviewQueue, reviewDue, weeklyReport, stats,
+  streak, periodStats, recommend, dayItems, reviewQueue, reviewDue, weeklyReport, stats, upcomingExams, readiness,
 } from './model.mjs';
 
 // ---------- small helpers ----------
@@ -72,7 +72,7 @@ export function home(st, ui) {
 function taskRow(st, t) {
   const c = course(st, t.courseId), k = KIND[t.kind] || KIND.assignment;
   const late = !t.done && t.date && t.date < today();
-  const sub = [t.kind === 'break' ? '' : courseName(st, t.courseId), t.time, `${t.minutes} דקות`, t.date ? 'הגשה ' + shortDate(t.date) : '', late ? 'באיחור' : ''].filter(Boolean).join(' · ');
+  const sub = [t.kind === 'break' ? '' : courseName(st, t.courseId), t.time, `${t.minutes} דקות`, t.auto ? 'תכנון אוטומטי' : '', t.date ? 'הגשה ' + shortDate(t.date) : '', late ? 'באיחור' : ''].filter(Boolean).join(' · ');
   return `<button type="button" class="row-link ${t.done ? 'done' : ''}" data-action="edit-task" data-id="${esc(t.id)}">${tile(t.kind === 'break' ? { color: 'amber' } : c, t.kind === 'assignment' || t.kind === 'study' ? (c?.icon || k.icon) : k.icon)}<span class="grow"><span class="title">${esc(t.title)}</span><span class="sub">${esc(k.label)} · ${esc(sub)}</span></span>${late ? '<span class="badge warn">באיחור</span>' : ''}</button>`;
 }
 function courseRow(st, c) {
@@ -142,6 +142,7 @@ export function courseDetail(st, ui, id) {
   <section class="card c-${esc(c.color)}" aria-labelledby="cov-h"><h2 id="cov-h">התקדמות בקורס</h2><p>${coverageText(p)}</p>${p.total ? progressBar(p.ratio, 'כיסוי חומר בקורס') : ''}<p class="muted">${formatMinutes(minutes)} למידה מתועדת · ${tasks.filter(t => !t.done).length} משימות פתוחות · ${qs.length} שאלות חזרה</p>
   <div class="actions">${btn(icon('timer') + ' התחלת זמן למידה', 'start-session', id, 'primary')}${btn(icon('edit') + ' עריכה', 'edit-course', id)}${btn(icon('archive') + (c.archived ? ' החזרה מארכיון' : ' העברה לארכיון'), 'archive-course', id)}${btn(icon('trash') + ' מחיקה', 'delete-course', id, 'danger')}</div></section>
 
+  ${readinessCard(st, id)}
   <div class="page-head" style="margin-bottom:0"><h2 class="section-title">שיעורים וסיכומים</h2><div class="actions" style="margin:0">${btn(icon('plus') + ' סיכום', 'edit-note', id)}${btn(icon('download') + ' מ-Drive', 'drive-import', id, '', 'aria-label="ייבוא מ-Google Drive"')}</div></div>
   ${notes.length ? `<ul class="rows">${notes.map(n => { const np = noteProgress(st, n); return `<li><a class="row-link c-${esc(c.color)}" href="#lesson/${esc(n.id)}">${tile(c, 'doc')}<span class="grow"><span class="title">${esc(n.title)}</span><span class="sub">${np.total ? `${np.read} מתוך ${np.total} כרטיסים נקראו` : 'סיכום ריק'}</span>${np.total ? progressBar(np.ratio, 'התקדמות בשיעור ' + n.title) : ''}</span>${icon('chevron')}</a></li>`; }).join('')}</ul>` : `<div class="empty"><p>אין עדיין שיעורים. שלוש דרכים להתחיל:</p><ul style="text-align:start"><li><b>סיכום</b> - כותבים או מדביקים טקסט, או מייבאים מצגת PowerPoint, TXT או Markdown.</li><li><b>מ-Drive</b> - מסמך או מצגת מ-Google Drive.</li><li>אחר כך, בתוך השיעור, <b>לומי</b> יכול ליצור ממנו סיכום מסודר, מצגת או פודקאסט.</li></ul></div>`}
 
@@ -261,7 +262,41 @@ export function plan(st, ui) {
     <p class="muted small">• פריט פתוח ★ מבחן</p>`;
   }
   return `${head('התוכנית שלי', { action: `<button type="button" class="icon-btn primary" data-action="task-on-date" data-id="${view === 'day' ? ui.planDate : ''}" aria-label="משימה חדשה">${icon('plus')}</button>` })}
-  ${seg('טווח התוכנית', 'plan-view', [['day', 'היום'], ['week', 'השבוע'], ['month', 'החודש']], view)}${st.courses.length ? body : `<div class="empty">כדי לתכנן צריך קודם קורס. ${btn(icon('plus') + ' הוספת קורס', 'edit-course', '', 'primary')}</div>${view === 'day' ? '' : ''}`}`;
+  ${seg('טווח התוכנית', 'plan-view', [['day', 'היום'], ['week', 'השבוע'], ['month', 'החודש']], view)}${st.courses.length ? autoPlanCard(st) + body : `<div class="empty">כדי לתכנן צריך קודם קורס. ${btn(icon('plus') + ' הוספת קורס', 'edit-course', '', 'primary')}</div>${view === 'day' ? '' : ''}`}`;
+}
+
+function autoPlanCard(st) {
+  const ex = upcomingExams(st).filter(e => e.days <= 60);
+  const autos = st.tasks.filter(t => t.auto && !t.done && t.planned >= today()).length;
+  const text = ex.length
+    ? `${ex.length === 1 ? 'מבחן אחד' : ex.length + ' מבחנים'} ב-60 הימים הקרובים. הקרוב: ${esc(courseName(st, ex[0].courseId))}, ${ex[0].days === 1 ? 'מחר' : 'בעוד ' + ex[0].days + ' ימים'}.`
+    : 'אין מבחנים ב-60 הימים הקרובים. מוסיפים תאריך מבחן בעריכת הקורס, או משימה מסוג מבחן.';
+  return `<section class="card" aria-labelledby="auto-h"><div style="display:flex;gap:.7rem;align-items:center">${tile({ color: 'purple' }, 'target')}<div class="grow"><h2 id="auto-h" style="margin:0">תכנון אוטומטי</h2><p class="muted small" style="margin:0">${text}${autos ? ` ${autos} מפגשים אוטומטיים כבר בתוכנית.` : ''}</p></div></div>
+  ${ex.length ? `<label class="check"><input type="checkbox" id="shabbat" ${st.settings.shabbat ? 'checked' : ''}> בלי לימוד בשבת</label><div class="actions">${btn(icon('calendar') + (autos ? ' עדכון התכנון' : ' לתכנן לי לפני המבחנים'), 'auto-plan', '', 'primary')}${autos ? btn('הסרת התכנון האוטומטי', 'auto-plan-clear') : ''}</div>` : ''}</section>`;
+}
+export function autoPlanPreview(st, p) {
+  const by = {};
+  for (const s of p.sessions) (by[s.date] ||= []).push(s);
+  const total = p.sessions.reduce((a, s) => a + s.minutes, 0);
+  return `<p>${p.sessions.length ? `${p.sessions.length} מפגשי לימוד, ${formatMinutes(total)} בסך הכל. כל יום עד ${formatMinutes(st.settings.dailyGoal)} (היעד היומי), כולל מה שכבר מתוכנן.` : 'לא נמצא זמן פנוי לשיבוץ.'}</p>
+  <p class="hint">הזמן מוערך מהחומר עצמו: כ-2 דקות לכל כרטיס שלא נקרא וכ-2 דקות לכל שאלה שעוד לא נענתה נכון. ביום שלפני כל מבחן יש חזרה.${p.replaced.length ? ` ${p.replaced.length} מפגשים אוטומטיים קודמים שלא בוצעו יוחלפו. משימות שהוספת בעצמך נשארות.` : ''}</p>
+  ${p.shortfall.map(x => `<p class="warn-text" role="note"><b>חסר זמן:</b> ב${esc(courseName(st, x.courseId))} חסרות כ-${formatMinutes(x.minutes)} עד המבחן ב-${shortDate(x.exam)}. אפשר להגדיל את היעד היומי בהגדרות.</p>`).join('')}
+  ${p.skipped.map(x => `<p class="muted" role="note">${esc(courseName(st, x.courseId))}: ${esc(x.reason)}</p>`).join('')}
+  ${Object.entries(by).map(([d, list]) => `<h3 class="small" style="margin:.8rem 0 .2rem">${fmtDate(d)}</h3><ul class="plain">${list.map(s => `<li>${esc(s.title)} · ${s.minutes} דקות</li>`).join('')}</ul>`).join('')}`;
+}
+export function readinessCard(st, courseId) {
+  const r = readiness(st, courseId), a = r.answers, cov = r.coverage;
+  const rows = [
+    ['כיסוי החומר', cov.total ? `${pct(cov.ratio)} (${cov.read} מתוך ${cov.total} כרטיסים נקראו)` : 'אין כרטיסים'],
+    ['שאלות שתורגלו', a.total ? `${a.practiced} מתוך ${a.total}` : 'אין שאלות'],
+    ['נענו נכון בפעם האחרונה', a.total ? `${a.mastered} מתוך ${a.total}` : '-'],
+    ['עבודה שנשארה (הערכה)', r.estimate ? formatMinutes(r.estimate) : 'לא נשארה עבודה בחומר הקיים'],
+  ];
+  if (r.exam) rows.push(['מתוכנן עד המבחן', r.planned ? formatMinutes(r.planned) : 'אין עדיין']);
+  return `<section class="card" aria-labelledby="ready-h-${esc(courseId)}"><h2 id="ready-h-${esc(courseId)}">${r.exam ? `מוכנות למבחן · ${r.exam.days === 1 ? 'מחר' : 'בעוד ' + r.exam.days + ' ימים'}` : 'מוכנות'}</h2>
+  <dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+  <p class="hint">המספרים מבוססים רק על מה שתועד: כרטיסים שנקראו ותשובות בתרגול. זו לא תחזית ציון.${!a.total ? ' כדי למדוד שליטה צריך שאלות חזרה - לומי יכול להציע אותן מתוך שיעור.' : ''}</p>
+  ${r.exam && r.estimate > r.planned ? `<div class="actions">${btn(icon('calendar') + ' תכנון אוטומטי', 'go', 'plan')}</div>` : ''}</section>`;
 }
 
 // ---------- Progress ----------

@@ -115,6 +115,29 @@ test('planner: add today task, complete it, see it in progress', async () => {
   await axe('progress');
 });
 
+test('automatic planning before an exam, with readiness on the course', async () => {
+  await go('courses');
+  await page.getByRole('link', { name: /סטטיסטיקה/ }).first().click();
+  await page.waitForURL(/#course\//);
+  await page.getByRole('button', { name: 'עריכה', exact: true }).first().click();
+  const exam = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 6); return d.toLocaleDateString('en-CA'); });
+  await page.locator('#editor [name=examDate]').fill(exam);
+  await save();
+  assert.match(await main().innerText(), /מוכנות למבחן · בעוד 6 ימים/);
+  assert.match(await main().innerText(), /זו לא תחזית ציון/);
+  await axe('course readiness');
+  await go('plan');
+  await page.getByRole('button', { name: 'לתכנן לי לפני המבחנים' }).click();
+  assert.match(await page.locator('#editor').innerText(), /חזרה לפני המבחן: סטטיסטיקה/);
+  await axe('auto plan preview');
+  await save();
+  await page.getByRole('button', { name: 'השבוע', exact: true }).click();
+  assert.match(await main().innerText(), /מפגשים אוטומטיים כבר בתוכנית/);
+  await page.getByRole('button', { name: 'הסרת התכנון האוטומטי' }).click();
+  assert.doesNotMatch(await main().innerText(), /חזרה לפני המבחן/);
+  await page.getByRole('button', { name: 'היום', exact: true }).click();
+});
+
 test('practice with spaced repetition', async () => {
   await go('practice');
   await page.getByRole('button', { name: 'שאלה חדשה' }).click();
