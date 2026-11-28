@@ -267,7 +267,7 @@ test('Lumi creates a summary, a presentation and a podcast from a lesson (mocked
   await page.evaluate(() => history.back());
   await page.waitForURL(/#lesson\//);
   await page.getByRole('button', { name: /לומי: מצגת/ }).click();
-  await page.waitForFunction(() => document.querySelector('main').innerText.includes('מצגת שלומי יצר'));
+  await page.waitForFunction(() => document.querySelector('main').innerText.includes('מצגת: '));
   assert.match(await main().innerText(), /פתיחה \(בדיקה\)/);
   assert.match(await main().innerText(), /כרטיס 1 מתוך 2/);
   await page.getByRole('button', { name: /לומי: פודקאסט/ }).click();
@@ -432,6 +432,14 @@ test('works offline after the first visit', async () => {
   await go('courses');
   assert.match(await main().innerText(), /סטטיסטיקה/);
   await ctx.setOffline(false);
+});
+
+test('a malformed link opens home, and the mascot has unique ids', async () => {
+  await page.goto(BASE + '/#%E0%A4%A');
+  await page.reload();
+  await page.locator('main h1').waitFor();
+  const dup = await page.evaluate(() => { const c = {}; document.querySelectorAll('[id]').forEach(e => { c[e.id] = (c[e.id] || 0) + 1; }); return Object.keys(c).filter(k => c[k] > 1); });
+  assert.deepEqual(dup, []);
 });
 
 test('no runtime errors were logged', () => {

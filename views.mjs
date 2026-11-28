@@ -207,7 +207,7 @@ export function lesson(st, ui, noteId) {
     <section class="card"><h2>שאלות חזרה בקורס</h2><p>${qs.length ? `${qs.length} שאלות · ${reviewQueue(st, n.courseId).length} ממתינות היום` : 'אין עדיין שאלות לקורס הזה.'}</p>
     <div class="actions">${qs.length ? btn(icon('repeat') + ' תרגול עכשיו', 'start-quiz', n.courseId, 'primary') : ''}${btn(icon('plus') + ' שאלה מהכרטיס', 'edit-question', n.courseId)}${btn(icon('sparkle') + (ui.ai.verified ? ' לומי: הצעת שאלות מהכרטיס' : ' שאלות מהכרטיס'), 'ai-questions', n.id)}</div></section>`;
   }
-  const kindLabel = { slides: 'מצגת שלומי יצר', podcast: 'פודקאסט שלומי כתב', import: 'יובא מקובץ' }[n.kind];
+  const kindLabel = { slides: 'מצגת', podcast: 'פודקאסט שלומי כתב', import: 'יובא מקובץ' }[n.kind];
   return `${head(`למידה - ${esc(c?.name || '')}`, { back: '#course/' + esc(n.courseId), sub: esc(n.title) + (kindLabel ? ` · <span class="badge">${kindLabel}</span>` : '') })}
   ${seg('תצוגת השיעור', 'lesson-tab', [['slides', 'מצגת'], ['text', 'סיכום'], ['quiz', 'תרגול']], tab)}${body}${cards.length ? toolsCard(n, ui) : ''}`;
 }

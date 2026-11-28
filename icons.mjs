@@ -50,17 +50,19 @@ export const ICON_LABELS = { chart: 'גרף', flask: 'מבחנה', brain: 'מו�
 export const COLOR_LABELS = { blue: 'כחול', purple: 'סגול', teal: 'טורקיז', amber: 'כתום-זהב', pink: 'ורוד', green: 'ירוק' };
 
 /** Lumi mascot: an original rounded helper with a visor face. Decorative. */
+let lumiN = 0;
 export function lumi(size = 120) {
+  const k = 'lg' + (++lumiN) + '-';
   return `<svg class="lumi" width="${size}" height="${size}" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
   <defs>
-    <radialGradient id="lg-glow" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#7fb2ff" stop-opacity=".55"/><stop offset="1" stop-color="#7fb2ff" stop-opacity="0"/></radialGradient>
-    <linearGradient id="lg-shell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f7ff"/><stop offset="1" stop-color="#b9c6e6"/></linearGradient>
-    <linearGradient id="lg-visor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2550"/><stop offset="1" stop-color="#0a0f26"/></linearGradient>
+    <radialGradient id="${k}glow" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#7fb2ff" stop-opacity=".55"/><stop offset="1" stop-color="#7fb2ff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="${k}shell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f7ff"/><stop offset="1" stop-color="#b9c6e6"/></linearGradient>
+    <linearGradient id="${k}visor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2550"/><stop offset="1" stop-color="#0a0f26"/></linearGradient>
   </defs>
-  <circle cx="60" cy="58" r="56" fill="url(#lg-glow)"/>
+  <circle cx="60" cy="58" r="56" fill="url(#${k}glow)"/>
   <rect x="14" y="48" width="12" height="24" rx="6" fill="#8fb4ff"/><rect x="94" y="48" width="12" height="24" rx="6" fill="#8fb4ff"/>
-  <rect x="20" y="22" width="80" height="74" rx="34" fill="url(#lg-shell)"/>
-  <rect x="29" y="36" width="62" height="44" rx="21" fill="url(#lg-visor)" stroke="#5f8dff" stroke-width="2"/>
+  <rect x="20" y="22" width="80" height="74" rx="34" fill="url(#${k}shell)"/>
+  <rect x="29" y="36" width="62" height="44" rx="21" fill="url(#${k}visor)" stroke="#5f8dff" stroke-width="2"/>
   <path d="M42 56q6-8 12 0M66 56q6-8 12 0" fill="none" stroke="#7fe3ff" stroke-width="4.5" stroke-linecap="round"/>
   <path d="M52 66q8 7 16 0" fill="none" stroke="#7fe3ff" stroke-width="4" stroke-linecap="round"/>
   <circle cx="60" cy="16" r="5" fill="#8fb4ff"/><path d="M60 21v4" stroke="#8fb4ff" stroke-width="3"/>

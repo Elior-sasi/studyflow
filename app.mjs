@@ -112,7 +112,9 @@ function applySettings() {
 const TABS = [['home', 'בית', 'home'], ['courses', 'קורסים', 'book'], ['plan', 'תוכנית', 'calendar'], ['progress', 'התקדמות', 'chart'], ['more', 'עוד', 'more']];
 const TAB_OF = { home: 'home', lumi: 'home', courses: 'courses', course: 'courses', lesson: 'courses', plan: 'plan', progress: 'progress', more: 'more', practice: 'more', print: 'courses' };
 function route() {
-  const [name, id = '', extra = ''] = decodeURIComponent(location.hash.slice(1)).split('/');
+  let h = location.hash.slice(1);
+  try { h = decodeURIComponent(h); } catch { h = ''; } // a malformed link opens the home screen instead of a blank page
+  const [name, id = '', extra = ''] = h.split('/');
   return { name: TAB_OF[name] ? name : 'home', id, extra };
 }
 const TITLES = { home: 'בית', lumi: 'לומי', courses: 'הקורסים שלי', course: 'קורס', lesson: 'שיעור', plan: 'התוכנית שלי', progress: 'ההתקדמות שלי', more: 'עוד', practice: 'תרגול', print: 'הדפסה' };
