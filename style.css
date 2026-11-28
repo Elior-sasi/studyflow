@@ -83,7 +83,7 @@ button:hover, .button:hover { filter: brightness(1.12); }
 button:disabled { opacity: .55; cursor: not-allowed; filter: none; }
 .primary {
   background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border-color: transparent;
-  box-shadow: 0 .4rem 1.4rem rgba(110, 120, 255, .35);
+  box-shadow: none;
 }
 [data-theme="light"] .primary { color: #fff; }
 body.high-contrast .primary { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
@@ -139,7 +139,7 @@ body.high-contrast .seg button[aria-pressed="true"] { background: var(--accent);
 .chat-head .lumi, .row-link .lumi { width: min(3.4rem, 14vw); height: auto; flex: none; }
 .greet h1 { font-size: 2rem; margin: 0; }
 @media (max-width: 30rem) { .greet h1 { font-size: 1.6rem; } }
-.lumi { filter: drop-shadow(0 0 1.2rem rgba(110, 160, 255, .5)); }
+.lumi { filter: none; }
 .reco { background: linear-gradient(160deg, rgba(110, 120, 255, .28), rgba(60, 40, 140, .3)), var(--glass); border-color: rgba(160, 150, 255, .45); }
 [data-theme="light"] .reco { background: linear-gradient(160deg, #e7e9ff, #f2ecff); }
 body.high-contrast .reco { background: #000; }
@@ -179,7 +179,7 @@ details.card > summary { cursor: pointer; font-weight: 700; min-height: 2.75rem;
 /* Lesson reader */
 .slide {
   background: linear-gradient(180deg, #eef3ff, #dfe7ff); color: #0b1330; border-radius: var(--radius); padding: 1.2rem 1.3rem; min-height: 14rem; border: 1px solid rgba(255,255,255,.6);
-  box-shadow: 0 .8rem 2.4rem rgba(80, 110, 255, .25); font-size: 1.1rem;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .08); font-size: 1.1rem;
 }
 .slide h2 { color: #0b1330; font-size: 1.45rem; }
 .slide ul, .slide ol { padding-inline-start: 1.3rem; }
@@ -245,7 +245,7 @@ body.high-contrast .bubble.mine { background: #000; color: #fff; border: 2px sol
 .stat-tile .sub { color: var(--muted); font-size: .85rem; }
 .ring { width: min(10rem, 70vw); height: min(10rem, 70vw); position: relative; display: grid; place-items: center; text-align: center; }
 .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-.ring .pct { font-size: 2rem; font-weight: 800; line-height: 1; }
+.ring .pct { font-size: 2rem; font-weight: 650; line-height: 1; }
 .ring .lbl { font-size: .8rem; color: var(--muted); max-width: 6.5rem; }
 .course-bars { list-style: none; padding: 0; margin: 0; }
 .course-bars li { display: grid; grid-template-columns: auto 1fr; gap: .7rem; align-items: center; padding: .5rem 0; }
@@ -279,7 +279,7 @@ body.high-contrast del { background: none; outline: 1px dashed #ff9a9a; }
 .toast p { margin: 0; }
 #timer-bar { max-width: 44rem; width: calc(100% - 1.5rem); margin-bottom: .5rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .5rem .8rem; border-radius: 1rem; background: linear-gradient(135deg, rgba(90, 110, 255, .5), rgba(150, 90, 255, .45)), var(--glass-2); border: 1px solid var(--glass-border); }
 #timer-bar[hidden], .toast[hidden] { display: none; }
-#timer-bar .t { font-weight: 800; font-variant-numeric: tabular-nums; font-size: 1.15rem; }
+#timer-bar .t { font-weight: 650; font-variant-numeric: tabular-nums; font-size: 1.15rem; }
 #timer-bar .grow { flex: 1; min-width: 8rem; }
 /* Floating glass tab bar in the HomeOn / iOS style: a capsule above the home indicator with a sliding pill on the active tab */
 #tabbar { position: relative; width: calc(100% - 32px); max-width: 560px; height: 64px; margin: 0 auto calc(12px + var(--safe-b)); padding: 4px; border-radius: 999px;
@@ -369,7 +369,7 @@ ul.plain li { padding: .25rem 0; }
 .bubble ul.small li + li { margin-top: .3rem; }
 
 /* Lecture recording */
-.rec-time { font-size: clamp(2rem, 9vw, 3.2rem); font-weight: 800; font-variant-numeric: tabular-nums; margin: .2rem 0; direction: ltr; text-align: center; }
+.rec-time { font-size: clamp(2rem, 9vw, 3.2rem); font-weight: 650; font-variant-numeric: tabular-nums; margin: .2rem 0; direction: ltr; text-align: center; }
 .rec-dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; background: #ff453a; margin-inline-end: .45em; vertical-align: middle; animation: rec-pulse 1.4s ease-in-out infinite; }
 @keyframes rec-pulse { 50% { opacity: .35; } }
 html.reduce-motion .rec-dot { animation: none; }
