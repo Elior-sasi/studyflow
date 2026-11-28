@@ -117,3 +117,9 @@ test('push subscribe/test/unsubscribe and cron send only real digests, dropping 
   await p.POST(req('POST', '/api/push', { session, body: { action: 'unsubscribe', endpoint: sub.endpoint } }));
   assert.equal((await store.subsFor('42')).length, 0);
 });
+
+test('an exam task is announced as an exam, not as a submission', () => {
+  const now = new Date('2026-12-01T05:00:00Z');
+  const g = digest({ courses: [{ id: 'c', name: 'סטטיסטיקה', archived: false, examDate: '' }], tasks: [{ id: 't', courseId: 'c', title: 'מבחן אמצע', date: '2026-12-01', planned: '', done: false, kind: 'exam' }] }, now);
+  assert.equal(g.body, 'היום מבחן: סטטיסטיקה');
+});

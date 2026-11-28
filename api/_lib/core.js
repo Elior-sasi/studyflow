@@ -119,12 +119,16 @@ export function israelDate(now = new Date(), offsetDays = 0) {
 export function digest(data, now = new Date()) {
   if (!data?.tasks) return null;
   const today = israelDate(now), tomorrow = israelDate(now, 1);
-  const open = data.tasks.filter(t => !t.done && t.kind !== 'break');
+  const open = data.tasks.filter(t => !t.done && t.kind !== 'break' && t.kind !== 'exam');
+  const examTasks = data.tasks.filter(t => !t.done && t.kind === 'exam' && (t.date || t.planned) && [today, tomorrow].includes(t.date || t.planned));
   const late = open.filter(t => t.date && t.date < today).length;
   const dueToday = open.filter(t => t.date === today).map(t => t.title);
   const dueTomorrow = open.filter(t => t.date === tomorrow).map(t => t.title);
   const planned = open.filter(t => t.planned === today && t.date !== today).map(t => t.title);
-  const exams = (data.courses || []).filter(c => !c.archived && (c.examDate === today || c.examDate === tomorrow)).map(c => (c.examDate === today ? 'היום' : 'מחר') + ' מבחן: ' + c.name);
+  const exams = [...new Set([
+    ...(data.courses || []).filter(c => !c.archived && (c.examDate === today || c.examDate === tomorrow)).map(c => (c.examDate === today ? 'היום' : 'מחר') + ' מבחן: ' + c.name),
+    ...examTasks.map(t => ((t.date || t.planned) === today ? 'היום' : 'מחר') + ' מבחן: ' + ((data.courses || []).find(c => c.id === t.courseId)?.name || t.title)),
+  ])];
   const parts = [];
   if (exams.length) parts.push(exams.join(', '));
   if (dueToday.length) parts.push('להגשה היום: ' + dueToday.slice(0, 3).join(', '));
