@@ -180,3 +180,26 @@ test('teach mode: validation, grounded prompt and strict parsing', () => {
   assert.equal(parseTeach('{"covered":[],"missing":[],"wrong":[]}'), null);
   assert.equal(parseTeach('nope'), null);
 });
+
+test('a hanging provider leaves time for the fallback, and ping can test one provider', async () => {
+  const fenv = { ...env, GEMINI_API_KEY: 'g', GROQ_API_KEY: 'q' };
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    seen.push(url);
+    if (/googleapis/.test(url)) return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(Error('aborted'))));
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'מוכן' } }] }), { status: 200 });
+  };
+  const realSet = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...a) => realSet(fn, Math.min(ms, 30), ...a); // speed up timeouts and retry waits
+  try {
+    const h = createHandler({ env: fenv, fetchImpl });
+    const r = await h.POST(post(chat(), ipHeader()));
+    assert.equal(r.status, 200);
+    assert.equal((await r.json()).via, 'Groq');
+    seen.length = 0;
+    const p = await h.POST(post({ code: env.LUMI_ACCESS_CODE, mode: 'ping', provider: 'groq' }, ipHeader()));
+    assert.equal(p.status, 200);
+    assert.ok(seen.every(u => /groq/.test(u)));
+    assert.equal((await h.POST(post({ code: env.LUMI_ACCESS_CODE, mode: 'chat', provider: 'groq', messages: [{ role: 'user', text: 'א' }], sources: [] }, ipHeader()))).status, 400);
+  } finally { globalThis.setTimeout = realSet; }
+});
