@@ -1,6 +1,7 @@
 import { originOk, withCors } from './_lib/core.js';
 // Lecture transcription (speech to text) and text recognition from images (OCR).
-// POST /api/media?op=transcribe  raw audio body (audio/*), header x-lumi-code. Uses Groq Whisper (GROQ_API_KEY).
+// POST /api/media?op=transcribe  raw audio body (audio/*), header x-lumi-code. ivrit.ai Hebrew Whisper on RunPod
+//                                (RUNPOD_API_KEY + RUNPOD_ENDPOINT_ID) when set, Groq Whisper (GROQ_API_KEY) otherwise or as fallback.
 // POST /api/media?op=ocr         JSON { code, image: "data:image/jpeg;base64,..." }. Groq vision, then Gemini (OCR_PROVIDER=gemini swaps).
 // Keys stay on the server. Audio and images are forwarded once and never stored.
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -37,7 +38,7 @@ export function speechText(d) {
 export const OCR_PROMPT = 'העתק במדויק את כל הטקסט שמופיע בתמונה, בסדר הקריאה הנכון (עברית מימין לשמאל). שמור כותרות בשורות נפרדות שמתחילות ב-"# ", ורשימות עם "- ". נוסחאות כתוב בטקסט רגיל קריא (למשל x^2 + 3). אם יש תרשים או גרף, הוסף בסוף שורה אחת שמתחילה ב-"תיאור תרשים:" ומתארת אותו בקצרה. אל תוסיף הסברים משלך, אל תתרגם ואל תשלים טקסט שלא מופיע. אם אין טקסט בתמונה, החזר רק: אין טקסט';
 
 export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
-  const ready = op => Boolean(env.LUMI_ACCESS_CODE && (op === 'transcribe' ? env.GROQ_API_KEY : env.GEMINI_API_KEY || env.GROQ_API_KEY));
+  const ready = op => Boolean(env.LUMI_ACCESS_CODE && (op === 'transcribe' ? env.GROQ_API_KEY || (env.RUNPOD_API_KEY && env.RUNPOD_ENDPOINT_ID) : env.GEMINI_API_KEY || env.GROQ_API_KEY));
   async function transcribe(request) {
     const type = request.headers.get('content-type') || '';
     if (!AUDIO_TYPES.test(type)) return json(415, { error: 'unsupported_media_type' });
@@ -46,6 +47,13 @@ export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
     const audio = await request.arrayBuffer();
     if (audio.byteLength > AUDIO_MAX) return json(413, { error: 'too_large' });
     if (audio.byteLength < 1000) return json(400, { error: 'empty_audio' });
+    const context = decodeURIComponent(request.headers.get('x-context') || '').slice(0, 200);
+    // ivrit.ai's Hebrew Whisper on a RunPod serverless endpoint when configured; Groq Whisper otherwise or as fallback.
+    if (env.RUNPOD_API_KEY && env.RUNPOD_ENDPOINT_ID) {
+      const r = await ivrit(audio, context);
+      if (r) return json(200, r);
+      if (!env.GROQ_API_KEY) return json(504, { error: 'provider_unreachable' });
+    }
     const form = new FormData();
     const sub = type.split(';')[0].split('/')[1].toLowerCase();
     form.append('file', new Blob([audio], { type: type.split(';')[0] }), 'segment.' + (EXT[sub] || 'webm'));
@@ -53,9 +61,8 @@ export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
     form.append('language', 'he');
     form.append('response_format', 'verbose_json');
     form.append('temperature', '0');
-    const context = decodeURIComponent(request.headers.get('x-context') || '').slice(0, 200);
     if (context) form.append('prompt', context);
-    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 55_000);
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 50_000);
     try {
       const r = await fetchImpl('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', signal: ctrl.signal, headers: { authorization: 'Bearer ' + env.GROQ_API_KEY }, body: form });
       if (!r.ok) {
@@ -65,6 +72,32 @@ export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
       return json(200, { text: speechText(await r.json()), via: 'Groq Whisper' });
     } catch { return json(504, { error: 'provider_unreachable' }); }
     finally { clearTimeout(timer); }
+  }
+  /** ivrit.ai on RunPod. Returns null when it is not ready in time (cold start) or fails, so Groq can take the segment. */
+  async function ivrit(audio, context) {
+    const started = now(), budget = 38_000;
+    const base = `https://api.runpod.ai/v2/${encodeURIComponent(env.RUNPOD_ENDPOINT_ID)}`;
+    const headers = { 'content-type': 'application/json', authorization: 'Bearer ' + env.RUNPOD_API_KEY };
+    const call = async (url, init) => {
+      const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), Math.max(3000, budget - (now() - started)));
+      try { const r = await fetchImpl(url, { ...init, headers, signal: ctrl.signal }); return r.ok ? await r.json() : null; } catch { return null; } finally { clearTimeout(t); }
+    };
+    let job = await call(base + '/runsync', { method: 'POST', body: JSON.stringify({ input: {
+      engine: 'faster-whisper', model: env.IVRIT_MODEL || 'ivrit-ai/whisper-large-v3-turbo-ct2', streaming: false,
+      transcribe_args: { blob: Buffer.from(audio).toString('base64'), language: 'he' },
+    } }) });
+    while (job && ['IN_QUEUE', 'IN_PROGRESS'].includes(job.status) && now() - started < budget - 3000) {
+      await new Promise(r => setTimeout(r, 2000));
+      job = await call(base + '/status/' + encodeURIComponent(job.id), { method: 'GET' }) || job;
+    }
+    if (job?.status !== 'COMPLETED') {
+      if (job?.id && job.status !== 'FAILED') call(base + '/cancel/' + encodeURIComponent(job.id), { method: 'POST' });
+      return null;
+    }
+    const texts = [];
+    const walk = x => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { if (x.type === 'segments' && Array.isArray(x.data)) x.data.forEach(s => s?.text && texts.push(String(s.text).trim())); else Object.values(x).forEach(walk); } };
+    walk(job.output);
+    return { text: speechText({ text: texts.join(' ') }), via: 'ivrit.ai' };
   }
   async function ocr(request) {
     if (!/^application\/json\b/i.test(request.headers.get('content-type') || '')) return json(415, { error: 'unsupported_media_type' });

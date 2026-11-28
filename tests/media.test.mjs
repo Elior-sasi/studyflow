@@ -56,3 +56,30 @@ test('transcript groups segments into cards with minute ranges and skips empty o
   const md = transcriptMarkdown([{ text: 'א' }, { text: 'ב' }, { text: '' }, { text: '' }, { text: 'ה' }], 4, 2);
   assert.equal(md, '# דקות 0-8\nא ב\n\n# דקות 16-20\nה');
 });
+
+test('transcribe: ivrit.ai on RunPod when configured, waits for a queued job, falls back to Groq on a cold start', async () => {
+  const renv = { ...env, RUNPOD_API_KEY: 'rp_key', RUNPOD_ENDPOINT_ID: 'ep1' };
+  const audio = new Uint8Array(5000);
+  const out = { output: [{ result: [[{ type: 'progress', data: {} }, { type: 'segments', data: [{ text: ' שלום ' }, { text: 'לכולם' }] }]] }] };
+  let polls = 0;
+  const seen = [];
+  const h = createMediaHandler({ env: renv, fetchImpl: async (url, init) => {
+    seen.push(url.replace(/^https:\/\/api\.\w+\.\w+/, ''));
+    if (/runsync/.test(url)) { const b = JSON.parse(init.body); assert.equal(b.input.model, 'ivrit-ai/whisper-large-v3-turbo-ct2'); assert.equal(b.input.transcribe_args.language, 'he'); assert.ok(b.input.transcribe_args.blob.length > 100); assert.equal(init.headers.authorization, 'Bearer rp_key'); return new Response(JSON.stringify({ id: 'j1', status: 'IN_QUEUE' })); }
+    if (/status/.test(url)) return new Response(JSON.stringify(++polls < 2 ? { id: 'j1', status: 'IN_PROGRESS' } : { id: 'j1', status: 'COMPLETED', ...out }));
+    throw Error('unexpected ' + url);
+  } });
+  const realSet = globalThis.setTimeout; globalThis.setTimeout = (fn, ms, ...a) => realSet(fn, Math.min(ms, 5), ...a);
+  try {
+    const r = await h.POST(req('transcribe', { headers: { 'content-type': 'audio/webm', 'x-lumi-code': 'code' }, body: audio }));
+    assert.deepEqual(await r.json(), { text: 'שלום לכולם', via: 'ivrit.ai' });
+    // A worker that never starts in time: the segment goes to Groq instead.
+    let t = 0;
+    const cold = createMediaHandler({ env: renv, now: () => (t += 5000), fetchImpl: async url => {
+      if (/runsync|status/.test(url)) return new Response(JSON.stringify({ id: 'j2', status: 'IN_QUEUE' }));
+      if (/cancel/.test(url)) return new Response('{}');
+      return new Response(JSON.stringify({ text: 'מ-Groq' }));
+    } });
+    assert.deepEqual(await (await cold.POST(req('transcribe', { headers: { 'content-type': 'audio/webm', 'x-lumi-code': 'code' }, body: audio }))).json(), { text: 'מ-Groq', via: 'Groq Whisper' });
+  } finally { globalThis.setTimeout = realSet; }
+});

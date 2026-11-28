@@ -338,7 +338,7 @@ export function recordView(st, ui, courseId) {
   return `${head}<section class="card" aria-labelledby="rec-setup-h"><h2 id="rec-setup-h">לפני שמתחילים</h2>
     <label for="rec-title">שם השיעור</label><input id="rec-title" maxlength="200" value="${esc(mine && R.title ? R.title : def)}">
     <label class="check"><input type="checkbox" id="rec-consent" ${mine && R.consent ? 'checked' : ''}> המרצה הסכים/ה להקלטה, או שהמוסד מתיר להקליט</label>
-    <p class="hint">ההקלטה עצמה לא נשמרת. כל 4 דקות הקטע נשלח לתמלול אצל Groq, ומיד אחר כך נמחק מהזיכרון. התמלול נשמר כשיעור בקורס, ומשם אפשר לבקש מלומי סיכום, שאלות או מצגת.</p>
+    <p class="hint">ההקלטה עצמה לא נשמרת. כל 4 דקות הקטע נשלח לתמלול בעברית (ivrit.ai, ובגיבוי Groq), ומיד אחר כך נמחק מהזיכרון. התמלול נשמר כשיעור בקורס, ומשם אפשר לבקש מלומי סיכום, שאלות או מצגת.</p>
     <div class="actions">${btn(icon('mic') + ' התחלת הקלטה', 'rec-start', c.id, 'primary big')}</div></section>`;
 }
 
