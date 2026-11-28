@@ -1,3 +1,4 @@
+import { originOk, withCors } from './_lib/core.js';
 // Lecture transcription (speech to text) and text recognition from images (OCR).
 // POST /api/media?op=transcribe  raw audio body (audio/*), header x-lumi-code. Uses Groq Whisper (GROQ_API_KEY).
 // POST /api/media?op=ocr         JSON { code, image: "data:image/jpeg;base64,..." }. Groq vision, then Gemini (OCR_PROVIDER=gemini swaps).
@@ -113,7 +114,7 @@ export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
       if (op !== 'transcribe' && op !== 'ocr') return json(404, { error: 'not_found' });
       if (!ready(op)) return json(503, { error: 'not_configured' });
       const origin = request.headers.get('origin');
-      if (origin && new URL(request.url).origin !== origin) return json(403, { error: 'forbidden_origin' });
+      if (!originOk(request)) return json(403, { error: 'forbidden_origin' });
       const ip = (request.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
       if (limited(op + ':' + ip, LIMIT[op], now())) return json(429, { error: 'rate_limited' });
       if (op === 'transcribe') {
@@ -126,5 +127,7 @@ export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
 }
 
 const handler = createMediaHandler({ env: process.env, fetchImpl: (...a) => fetch(...a) });
-export const GET = req => handler.GET(req);
-export const POST = req => handler.POST(req);
+const routes = withCors({ GET: r => handler.GET(r), POST: r => handler.POST(r) });
+export const GET = routes.GET;
+export const POST = routes.POST;
+export const OPTIONS = routes.OPTIONS;

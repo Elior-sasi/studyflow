@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 - 2026-11-29
+
+- **Full Android app** (`native/`, Capacitor 8) replaces the web wrapper: the app's own files are inside the APK, so it opens and works offline (local Lumi, reading, practice, planning) and does not need Chrome. `native.mjs` adapts the web code inside the app: API calls go to the live server (CORS allowed only for the app origin), downloads are saved and shared, read-aloud uses the device's text-to-speech, voice commands and dictation use the device recognizer, Google sign-in runs in the system browser and returns via `studyflow://oauth`, and morning reminders are local notifications built from the same daily digest the server uses (`dailyDigest` now in `model.mjs`). Same package name and signing key, so it installs over the first APK.
+
 ## 0.7.1 - 2026-11-29
 
 - **Android APK** (`android/`, `.github/workflows/android.yml`): a Trusted Web Activity that opens the live app full screen in Chrome, so Google sign-in, microphone, notifications (delegation service) and storage behave as on the web. Built by GitHub Actions on every change under `android/`, signed with a key kept only in the Actions cache, published at `releases/download/android/StudyFlow.apk`; the key's fingerprint is added to `/.well-known/assetlinks.json` automatically.

@@ -123,3 +123,16 @@ test('an exam task is announced as an exam, not as a submission', () => {
   const g = digest({ courses: [{ id: 'c', name: 'סטטיסטיקה', archived: false, examDate: '' }], tasks: [{ id: 't', courseId: 'c', title: 'מבחן אמצע', date: '2026-12-01', planned: '', done: false, kind: 'exam' }] }, now);
   assert.equal(g.body, 'היום מבחן: סטטיסטיקה');
 });
+
+test('the Android app origin may call the APIs (CORS), other origins may not', async () => {
+  const { withCors, originOk } = await import('../api/_lib/core.js');
+  const routes = withCors({ GET: async () => new Response('{}', { status: 200 }) });
+  const app = new Request('https://sf.example/api/x', { headers: { origin: 'https://localhost' } });
+  const evil = new Request('https://sf.example/api/x', { headers: { origin: 'https://evil.example' } });
+  assert.equal((await routes.GET(app)).headers.get('access-control-allow-origin'), 'https://localhost');
+  assert.equal((await routes.GET(evil)).headers.get('access-control-allow-origin'), null);
+  assert.equal((await routes.OPTIONS(new Request('https://sf.example/api/x', { method: 'OPTIONS', headers: { origin: 'https://localhost' } }))).status, 204);
+  assert.equal((await routes.OPTIONS(new Request('https://sf.example/api/x', { method: 'OPTIONS', headers: { origin: 'https://evil.example' } }))).status, 403);
+  assert.equal(originOk(app), true);
+  assert.equal(originOk(evil), false);
+});

@@ -460,7 +460,7 @@ test('lecture recording: consent, live transcription, saved as a lesson', async 
   assert.match(await main().innerText(), /המרצה הסביר על התפלגות נורמלית/);
   await page.getByRole('button', { name: 'שמירת התמלול כשיעור' }).click();
   await page.waitForURL(/#lesson\//);
-  assert.match(await main().innerText(), /תמלול הרצאה/);
+  await page.locator('main', { hasText: 'תמלול הרצאה' }).waitFor();
   assert.match(await main().innerText(), /דקות 0-4/);
 });
 

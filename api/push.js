@@ -1,5 +1,5 @@
 // Web Push subscriptions for the morning reminder. Requires a signed-in session.
-import { json, sessionFrom, defaultStore, vapidKeys, digest } from './_lib/core.js';
+import { json, sessionFrom, defaultStore, vapidKeys, digest, originOk, withCors } from './_lib/core.js';
 
 export async function webPushSender(env) {
   const webpush = (await import('web-push')).default;
@@ -52,5 +52,7 @@ export function createPushHandler({ env, store, sender }) {
   };
 }
 const h = createPushHandler({ env: process.env });
-export const GET = r => h.GET(r);
-export const POST = r => h.POST(r);
+const routes = withCors({ GET: r => h.GET(r), POST: r => h.POST(r) });
+export const GET = routes.GET;
+export const POST = routes.POST;
+export const OPTIONS = routes.OPTIONS;

@@ -502,3 +502,25 @@ export function applyPlan(d, plan) {
   for (const s of plan.sessions) d.tasks.push({ id: uid(), courseId: s.courseId, title: s.title, date: '', planned: s.date, minutes: s.minutes, done: false, kind: 'study', time: '', doneAt: '', ext: '', auto: true });
   return d;
 }
+
+/** The morning reminder text for one day (null when there is nothing to say). Used by the server and by the app. */
+export function dailyDigest(data, today, tomorrow) {
+  if (!data?.tasks) return null;
+  const open = data.tasks.filter(t => !t.done && t.kind !== 'break' && t.kind !== 'exam');
+  const examTasks = data.tasks.filter(t => !t.done && t.kind === 'exam' && (t.date || t.planned) && [today, tomorrow].includes(t.date || t.planned));
+  const late = open.filter(t => t.date && t.date < today).length;
+  const dueToday = open.filter(t => t.date === today).map(t => t.title);
+  const dueTomorrow = open.filter(t => t.date === tomorrow).map(t => t.title);
+  const planned = open.filter(t => t.planned === today && t.date !== today).map(t => t.title);
+  const exams = [...new Set([
+    ...(data.courses || []).filter(c => !c.archived && (c.examDate === today || c.examDate === tomorrow)).map(c => (c.examDate === today ? 'היום' : 'מחר') + ' מבחן: ' + c.name),
+    ...examTasks.map(t => ((t.date || t.planned) === today ? 'היום' : 'מחר') + ' מבחן: ' + ((data.courses || []).find(c => c.id === t.courseId)?.name || t.title)),
+  ])];
+  const parts = [];
+  if (exams.length) parts.push(exams.join(', '));
+  if (dueToday.length) parts.push('להגשה היום: ' + dueToday.slice(0, 3).join(', '));
+  if (dueTomorrow.length) parts.push('להגשה מחר: ' + dueTomorrow.slice(0, 3).join(', '));
+  if (planned.length) parts.push('מתוכנן להיום: ' + planned.slice(0, 3).join(', '));
+  if (late) parts.push(late === 1 ? 'משימה אחת באיחור' : `${late} משימות באיחור`);
+  return parts.length ? { title: 'StudyFlow - התוכנית להיום', body: parts.join(' · ').slice(0, 300) } : null;
+}

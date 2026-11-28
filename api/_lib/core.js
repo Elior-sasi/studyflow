@@ -2,6 +2,7 @@
 // Secrets: everything is derived from DATABASE_URL (already a server secret from the Neon integration),
 // so no extra secret had to be created by hand.
 import { createHmac, createECDH, timingSafeEqual } from 'node:crypto';
+import { dailyDigest } from '../../model.mjs';
 
 export const json = (status, body, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra } });
 export const GOOGLE_CLIENT_ID = '870684431597-vmg2gtfn383s0lcjgfomemhstci7spr8.apps.googleusercontent.com';
@@ -117,23 +118,36 @@ export function israelDate(now = new Date(), offsetDays = 0) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 }
 export function digest(data, now = new Date()) {
-  if (!data?.tasks) return null;
-  const today = israelDate(now), tomorrow = israelDate(now, 1);
-  const open = data.tasks.filter(t => !t.done && t.kind !== 'break' && t.kind !== 'exam');
-  const examTasks = data.tasks.filter(t => !t.done && t.kind === 'exam' && (t.date || t.planned) && [today, tomorrow].includes(t.date || t.planned));
-  const late = open.filter(t => t.date && t.date < today).length;
-  const dueToday = open.filter(t => t.date === today).map(t => t.title);
-  const dueTomorrow = open.filter(t => t.date === tomorrow).map(t => t.title);
-  const planned = open.filter(t => t.planned === today && t.date !== today).map(t => t.title);
-  const exams = [...new Set([
-    ...(data.courses || []).filter(c => !c.archived && (c.examDate === today || c.examDate === tomorrow)).map(c => (c.examDate === today ? 'היום' : 'מחר') + ' מבחן: ' + c.name),
-    ...examTasks.map(t => ((t.date || t.planned) === today ? 'היום' : 'מחר') + ' מבחן: ' + ((data.courses || []).find(c => c.id === t.courseId)?.name || t.title)),
-  ])];
-  const parts = [];
-  if (exams.length) parts.push(exams.join(', '));
-  if (dueToday.length) parts.push('להגשה היום: ' + dueToday.slice(0, 3).join(', '));
-  if (dueTomorrow.length) parts.push('להגשה מחר: ' + dueTomorrow.slice(0, 3).join(', '));
-  if (planned.length) parts.push('מתוכנן להיום: ' + planned.slice(0, 3).join(', '));
-  if (late) parts.push(late === 1 ? 'משימה אחת באיחור' : `${late} משימות באיחור`);
-  return parts.length ? { title: 'StudyFlow - התוכנית להיום', body: parts.join(' · ').slice(0, 300) } : null;
+  return dailyDigest(data, israelDate(now), israelDate(now, 1));
+}
+
+// ---------- Native app access (CORS) ----------
+// The Android app (Capacitor) runs its own copy of the page at https://localhost and calls these APIs cross-origin.
+export const APP_ORIGINS = ['https://localhost', 'capacitor://localhost'];
+export function originOk(request) {
+  const origin = request.headers.get('origin');
+  return !origin || origin === new URL(request.url).origin || APP_ORIGINS.includes(origin);
+}
+/** Wraps route exports: answers CORS preflight and adds CORS headers for the app's origin only. */
+export function withCors(methods) {
+  const cors = (request, res) => {
+    const origin = request.headers.get('origin');
+    if (!APP_ORIGINS.includes(origin)) return res;
+    const h = new Headers(res.headers);
+    h.set('access-control-allow-origin', origin);
+    h.set('vary', 'origin');
+    return new Response(res.body, { status: res.status, headers: h });
+  };
+  const out = {};
+  for (const [m, fn] of Object.entries(methods)) out[m] = async request => cors(request, await fn(request));
+  out.OPTIONS = async request => {
+    const origin = request.headers.get('origin');
+    if (!APP_ORIGINS.includes(origin)) return new Response(null, { status: 403 });
+    return new Response(null, { status: 204, headers: {
+      'access-control-allow-origin': origin, vary: 'origin', 'access-control-max-age': '600',
+      'access-control-allow-methods': Object.keys(methods).join(', ') + ', OPTIONS',
+      'access-control-allow-headers': 'content-type, authorization, x-lumi-code, x-context',
+    } });
+  };
+  return out;
 }

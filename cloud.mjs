@@ -1,6 +1,7 @@
 // Google account (OAuth redirect flow, no third-party scripts), cloud sync client, Drive import,
 // Calendar sync and Web Push subscription. Tokens live in sessionStorage; the StudyFlow session in localStorage.
-import { noteCards, today } from './model.mjs';
+import { noteCards, today, dailyDigest } from './model.mjs';
+import { isNative, P, SITE, scheduleMornings, cancelMornings, testNotification } from './native.mjs';
 import { esc, formatBody } from './content.mjs';
 
 export const GOOGLE_CLIENT_ID = '870684431597-vmg2gtfn383s0lcjgfomemhstci7spr8.apps.googleusercontent.com';
@@ -12,24 +13,35 @@ const ss = { get: k => { try { return JSON.parse(sessionStorage.getItem(k) || 'n
 const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
 
 // ---------- OAuth ----------
+// In the Android app the OAuth state lives in localStorage: the app may be paused while the system browser is open.
+const oauthStore = isNative ? ls : ss;
 export function startGoogleAuth(purpose, scopes = [], returnHash = location.hash || '#more', after = null) {
-  const state = rand(), nonce = rand();
-  ss.set(OAUTH_KEY, { state, nonce, purpose, returnHash, after });
+  const state = (isNative ? 'app-' : '') + rand(), nonce = rand();
+  oauthStore.set(OAUTH_KEY, { state, nonce, purpose, returnHash, after });
   const p = new URLSearchParams({
-    client_id: GOOGLE_CLIENT_ID, redirect_uri: location.origin + '/', response_type: 'token id_token',
+    client_id: GOOGLE_CLIENT_ID, redirect_uri: (isNative ? SITE : location.origin) + '/', response_type: 'token id_token',
     scope: ['openid', 'email', 'profile', ...scopes].join(' '), state, nonce, include_granted_scopes: 'true',
   });
   if (purpose === 'login') p.set('prompt', 'select_account');
   const hint = session()?.email;
   if (hint) p.set('login_hint', hint);
-  location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + p);
+  const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + p;
+  if (isNative) P.Browser.open({ url, presentationStyle: 'popover' });
+  else location.assign(url);
 }
 /** Must run before routing: turns an OAuth redirect fragment into stored tokens. */
-export function consumeOAuthReturn() {
-  const h = location.hash.slice(1);
+export function consumeOAuthReturn(fragment) {
+  const h = fragment ?? location.hash.slice(1);
   if (!/(^|&)(access_token|id_token|error)=/.test(h)) return null;
-  const p = new URLSearchParams(h), saved = ss.get(OAUTH_KEY);
-  ss.del(OAUTH_KEY);
+  const p = new URLSearchParams(h);
+  // A sign-in started in the Android app comes back to the site in the system browser: hand it to the app.
+  if (!isNative && /^app-/.test(p.get('state') || '')) {
+    history.replaceState(null, '', location.pathname + '#home');
+    location.href = 'studyflow://oauth#' + h;
+    return { error: 'forwarded' };
+  }
+  const saved = oauthStore.get(OAUTH_KEY);
+  oauthStore.del(OAUTH_KEY);
   history.replaceState(null, '', location.pathname + (saved?.returnHash || '#more'));
   if (!saved || p.get('state') !== saved.state) return { error: 'state' };
   if (p.get('error')) return { error: p.get('error'), purpose: saved.purpose };
@@ -186,7 +198,11 @@ export async function calendarSync(token, state) {
 
 // ---------- Web Push ----------
 export const pushState = () => ls.get(PUSH_KEY);
+const digestFor = (data, at) => { const next = new Date(at); next.setDate(next.getDate() + 1); return dailyDigest(data, today(at), today(next)); };
+/** Android app: keep the next two weeks of morning reminders in step with the data. */
+export async function refreshMornings(data) { if (isNative && pushState()) await scheduleMornings(data, digestFor); }
 export function pushSupport() {
+  if (isNative) return 'ok';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
     const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
@@ -195,7 +211,13 @@ export function pushSupport() {
   return Notification.permission === 'denied' ? 'denied' : 'ok';
 }
 const b64ToBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
-export async function enablePush() {
+export async function enablePush(data) {
+  if (isNative) {
+    if ((await P.Notify.requestPermissions()).display !== 'granted') throw Error('לא ניתנה הרשאה להתראות. אפשר לשנות בהגדרות האפליקציה בטלפון.');
+    ls.set(PUSH_KEY, { native: true, at: new Date().toISOString() });
+    await scheduleMornings(data, digestFor);
+    return;
+  }
   if (await Notification.requestPermission() !== 'granted') throw Error('לא ניתנה הרשאה להתראות. אפשר לשנות בהגדרות האתר או המכשיר.');
   const { publicKey } = await (await fetch('/api/push')).json();
   const reg = await navigator.serviceWorker.ready;
@@ -206,6 +228,7 @@ export async function enablePush() {
   ls.set(PUSH_KEY, { endpoint: j.endpoint, at: new Date().toISOString() });
 }
 export async function disablePush() {
+  if (isNative) { await cancelMornings(); ls.del(PUSH_KEY); return; }
   const reg = await navigator.serviceWorker.ready;
   const sub = await reg.pushManager.getSubscription();
   const endpoint = sub?.endpoint || pushState()?.endpoint;
@@ -214,6 +237,7 @@ export async function disablePush() {
   ls.del(PUSH_KEY);
 }
 export async function testPush() {
+  if (isNative) { await testNotification(); return 1; }
   const r = await api('POST', '/api/push', { action: 'test' });
   if (r.status === 404) throw Error('המכשיר לא רשום להתראות.');
   if (r.status !== 200) throw Error('שליחת התראת הבדיקה נכשלה.');

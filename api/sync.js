@@ -1,5 +1,5 @@
 // Cloud copy of the user's StudyFlow data with optimistic concurrency (version compare-and-set).
-import { json, sessionFrom, defaultStore } from './_lib/core.js';
+import { json, sessionFrom, defaultStore, originOk, withCors } from './_lib/core.js';
 import { validate } from '../model.mjs';
 
 const MAX = 4_500_000;
@@ -9,7 +9,7 @@ export function createSyncHandler({ env, store }) {
     const s = sessionFrom(env, request);
     if (!s) throw json(401, { error: 'unauthorized' });
     const origin = request.headers.get('origin');
-    if (origin && new URL(request.url).origin !== origin) throw json(403, { error: 'forbidden_origin' });
+    if (!originOk(request)) throw json(403, { error: 'forbidden_origin' });
     return s;
   }
   return {
@@ -49,6 +49,8 @@ export function createSyncHandler({ env, store }) {
   };
 }
 const h = createSyncHandler({ env: process.env });
-export const GET = r => h.GET(r);
-export const PUT = r => h.PUT(r);
-export const DELETE = r => h.DELETE(r);
+const routes = withCors({ GET: r => h.GET(r), PUT: r => h.PUT(r), DELETE: r => h.DELETE(r) });
+export const GET = routes.GET;
+export const PUT = routes.PUT;
+export const DELETE = routes.DELETE;
+export const OPTIONS = routes.OPTIONS;

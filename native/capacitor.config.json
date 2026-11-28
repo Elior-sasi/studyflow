@@ -1,0 +1,10 @@
+{
+  "appId": "com.eliorsasi.studyflow",
+  "appName": "StudyFlow",
+  "webDir": "www",
+  "android": { "allowMixedContent": false, "captureInput": true, "backgroundColor": "#070B1A" },
+  "server": { "androidScheme": "https" },
+  "plugins": {
+    "LocalNotifications": { "smallIcon": "ic_stat_notify", "iconColor": "#7C83FF" }
+  }
+}

@@ -1,3 +1,4 @@
+import { originOk, withCors } from './_lib/core.js';
 // Lumi server endpoint (Vercel Function, Web Request/Response API).
 // Secrets stay on the server as Vercel environment variables:
 //   LUMI_ACCESS_CODE + GEMINI_API_KEY (Google Gemini)  or  LUMI_ACCESS_CODE + ANTHROPIC_API_KEY (Claude).
@@ -218,7 +219,7 @@ export function createHandler({ env, fetchImpl, now = () => Date.now() }) {
       if (!configured()) return json(503, { error: 'not_configured' });
       if (!/^application\/json\b/i.test(request.headers.get('content-type') || '')) return json(415, { error: 'unsupported_media_type' });
       const origin = request.headers.get('origin');
-      if (origin && new URL(request.url).origin !== origin) return json(403, { error: 'forbidden_origin' });
+      if (!originOk(request)) return json(403, { error: 'forbidden_origin' });
       const text = await request.text();
       if (text.length > MAX_BODY) return json(413, { error: 'too_large' });
       let body;
@@ -286,5 +287,7 @@ export function createHandler({ env, fetchImpl, now = () => Date.now() }) {
 }
 
 const handler = createHandler({ env: process.env, fetchImpl: (...a) => fetch(...a) });
-export const GET = req => handler.GET(req);
-export const POST = req => handler.POST(req);
+const routes = withCors({ GET: r => handler.GET(r), POST: r => handler.POST(r) });
+export const GET = routes.GET;
+export const POST = routes.POST;
+export const OPTIONS = routes.OPTIONS;

@@ -1,3 +1,4 @@
+import { originOk, withCors } from './_lib/core.js';
 // Moodle connector (Vercel Function). Works with any institution whose Moodle allows the mobile web service.
 // The browser cannot call Moodle directly (CORS), so this endpoint relays two kinds of request:
 //   {action:'token', site, username, password} -> {token, siteName}   (password is never stored or logged)
@@ -70,7 +71,7 @@ export function createMoodleHandler({ fetchImpl, resolve, now = () => Date.now()
     async POST(request) {
       if (!/^application\/json\b/i.test(request.headers.get('content-type') || '')) return json(415, { error: 'unsupported_media_type' });
       const origin = request.headers.get('origin');
-      if (origin && new URL(request.url).origin !== origin) return json(403, { error: 'forbidden_origin' });
+      if (!originOk(request)) return json(403, { error: 'forbidden_origin' });
       const text = await request.text();
       if (text.length > 4000) return json(413, { error: 'too_large' });
       let b;
@@ -123,4 +124,6 @@ export function createMoodleHandler({ fetchImpl, resolve, now = () => Date.now()
 }
 
 const handler = createMoodleHandler({ fetchImpl: (...a) => fetch(...a) });
-export const POST = req => handler.POST(req);
+const routes = withCors({ POST: r => handler.POST(r) });
+export const POST = routes.POST;
+export const OPTIONS = routes.OPTIONS;

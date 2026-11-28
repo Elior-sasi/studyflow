@@ -1,4 +1,5 @@
 // StudyFlow app controller: storage, routing, actions, speech, timer and the Lumi client.
+import { isNative } from './native.mjs';
 import * as M from './model.mjs';
 import { esc, speechText, diffWords, diffHTML, diffStats, retrieve } from './content.mjs';
 import { icon } from './icons.mjs';
@@ -59,6 +60,7 @@ function commit(change, { undo = true, recovery = false } = {}) {
     if (locked && recovery && raw) localStorage.setItem(KEY + '-recovery', raw);
     localStorage.setItem(KEY, text);
   } catch { throw Error('השמירה נכשלה. כדאי לבדוק מקום פנוי והרשאות אחסון. השינוי לא נשמר.'); }
+  if (isNative) { clearTimeout(commit.mornings); commit.mornings = setTimeout(() => C.refreshMornings(state).catch(() => {}), 2000); }
   if (undo) { undoStack.push(state); undoStack = undoStack.slice(-15); }
   state = next; raw = text;
   if (C.session()) { C.setSyncMeta({ ...C.syncMeta(), dirty: true }); scheduleSync(); }
@@ -185,7 +187,7 @@ function render(focus = false) {
   if (r.name !== 'lesson' && ui.focus) { ui.focus = false; document.body.classList.remove('focus-mode'); }
   document.title = `${TITLES[r.name]} · StudyFlow`;
   renderNav();
-  const env = { bytes: new Blob([raw || '']).size, canUndo: undoStack.length > 0, moodle: moodleConn(), account: C.session(), sync: { ...C.syncMeta(), ...cloud }, push: { support: C.pushSupport(), on: Boolean(C.pushState()) }, install: installPrompt ? 'prompt' : (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone) ? 'installed' : /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'ios' : /Android/.test(navigator.userAgent) ? 'android' : 'other' };
+  const env = { bytes: new Blob([raw || '']).size, canUndo: undoStack.length > 0, moodle: moodleConn(), account: C.session(), sync: { ...C.syncMeta(), ...cloud }, push: { support: C.pushSupport(), on: Boolean(C.pushState()) }, install: isNative ? 'installed' : installPrompt ? 'prompt' : (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone) ? 'installed' : /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'ios' : /Android/.test(navigator.userAgent) ? 'android' : 'other' };
   const view = {
     home: () => V.home(state, ui), lumi: () => V.lumiView(state, ui), courses: () => V.courses(state, ui),
     course: () => V.courseDetail(state, ui, r.id), lesson: () => V.lesson(state, ui, r.id), record: () => V.recordView(state, { ...ui, media: { ...ui.media, transcribe: ui.media.transcribe && ui.ai.verified } }, r.id), plan: () => V.plan(state, ui),
@@ -1016,7 +1018,7 @@ const actions = {
   },
   'push-enable': async () => {
     if (!C.session()) throw Error('צריך להתחבר עם Google ולהפעיל סנכרון, כי התזכורת נשלחת מהשרת לפי הנתונים בענן.');
-    await C.enablePush(); render(); status('תזכורת הבוקר הופעלה במכשיר הזה.');
+    await C.enablePush(state); render(); status('תזכורת הבוקר הופעלה במכשיר הזה.');
   },
   'push-disable': async () => { await C.disablePush(); render(); status('התזכורות כבויות במכשיר הזה.'); },
   'push-test': async () => { await syncNow({}); const n = await C.testPush(); status(n ? 'נשלחה התראת בדיקה. היא אמורה להופיע בעוד כמה שניות.' : 'ההתראה לא נשלחה.'); },
@@ -1257,6 +1259,7 @@ function conflict(remote) {
 }
 async function afterOAuth(o) {
   if (!o) return;
+  if (o.error === 'forwarded') { status('חוזרים לאפליקציה…'); return; }
   if (o.error) { status(o.error === 'access_denied' ? 'ההתחברות בוטלה.' : 'ההתחברות עם Google נכשלה. כדאי לנסות שוב.'); return; }
   if (o.purpose === 'login' || !C.session()) {
     if (!o.idToken) return;
@@ -1449,11 +1452,16 @@ render(true);
 initNavDrag();
 aiInit();
 afterOAuth(oauthReturn).catch(report);
+if (isNative) {
+  window.addEventListener('sf-oauth', e => afterOAuth(C.consumeOAuthReturn(e.detail)).catch(report));
+  window.addEventListener('sf-native-status', e => status(e.detail));
+  C.refreshMornings(state).catch(() => {});
+}
 if (C.session() && !oauthReturn) syncNow({});
 setInterval(() => { if (document.visibilityState === 'visible') syncNow({}); }, 60_000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow({}); });
 window.addEventListener('online', () => syncNow({}));
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !isNative) {
   navigator.serviceWorker.register('/sw.js').then(reg => {
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;

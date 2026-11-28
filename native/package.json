@@ -1,0 +1,23 @@
+{
+  "name": "studyflow-native",
+  "private": true,
+  "description": "StudyFlow Android app (Capacitor). The web app files are copied into www/ by scripts/build-www.mjs.",
+  "scripts": {
+    "www": "node ../scripts/build-www.mjs",
+    "sync": "npm run www && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/browser": "8.0.5",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/local-notifications": "8.3.1",
+    "@capacitor/share": "8.0.3",
+    "@capacitor-community/speech-recognition": "7.0.1",
+    "@capacitor-community/text-to-speech": "8.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3"
+  }
+}
