@@ -83,3 +83,13 @@ test('transcribe: ivrit.ai on RunPod when configured, waits for a queued job, fa
     assert.deepEqual(await (await cold.POST(req('transcribe', { headers: { 'content-type': 'audio/webm', 'x-lumi-code': 'code' }, body: audio }))).json(), { text: 'מ-Groq', via: 'Groq Whisper' });
   } finally { globalThis.setTimeout = realSet; }
 });
+
+test('apk: version, date and size from the GitHub release, cached at the edge', async () => {
+  const { createApkHandler } = await import('../api/apk.js');
+  const h = createApkHandler({ fetchImpl: async url => { assert.match(url, /releases\/tags\/android$/); return new Response(JSON.stringify({ body: 'להורדה: גרסה 2.0.5 (אפליקציה מלאה)', assets: [{ name: 'StudyFlow.apk', size: 4291700, updated_at: '2026-11-29T08:00:00Z', browser_download_url: 'https://x/StudyFlow.apk' }] })); } });
+  const r = await h.GET();
+  assert.deepEqual(await r.json(), { version: '2.0.5', updated: '2026-11-29T08:00:00Z', size: 4291700, url: 'https://x/StudyFlow.apk' });
+  assert.match(r.headers.get('cache-control'), /s-maxage=600/);
+  const down = createApkHandler({ fetchImpl: async () => new Response('', { status: 403 }) });
+  assert.equal((await down.GET()).status, 502);
+});

@@ -7,6 +7,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHandler } from '../api/lumi.js';
 import { createMediaHandler } from '../api/media.js';
+import { createApkHandler } from '../api/apk.js';
 import { createMoodleHandler } from '../api/moodle.js';
 import { createAuthHandler } from '../api/auth.js';
 import { createSyncHandler } from '../api/sync.js';
@@ -16,8 +17,8 @@ import { memoryStore, GOOGLE_CLIENT_ID } from '../api/_lib/core.js';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.argv.find(a => a.startsWith('--port='))?.slice(7) || 4173);
 const mock = process.argv.includes('--mock-ai');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
-const ALLOWED = new Set(['/index.html', '/app.mjs', '/model.mjs', '/content.mjs', '/views.mjs', '/icons.mjs', '/style.css', '/sw.js', '/manifest.webmanifest', '/icon.svg', '/importers.mjs', '/local.mjs', '/recorder.mjs', '/native.mjs', '/cloud.mjs', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/vendor/pptxgen.bundle.js', '/vendor/pdfjs/pdf.min.mjs', '/vendor/pdfjs/pdf.worker.min.mjs']);
+const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.jpg': 'image/jpeg' };
+const ALLOWED = new Set(['/index.html', '/app.mjs', '/model.mjs', '/content.mjs', '/views.mjs', '/icons.mjs', '/style.css', '/sw.js', '/manifest.webmanifest', '/icon.svg', '/importers.mjs', '/local.mjs', '/recorder.mjs', '/native.mjs', '/cloud.mjs', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/vendor/pptxgen.bundle.js', '/vendor/pdfjs/pdf.min.mjs', '/vendor/pdfjs/pdf.worker.min.mjs', '/download/index.html', '/download/landing.css', '/download/landing.js', '/download/qr.svg', '/download/shot-home.jpg', '/download/shot-lesson.jpg', '/download/shot-plan.jpg']);
 
 const fakeProvider = async (url, init) => {
   const body = JSON.parse(init.body);
@@ -56,6 +57,7 @@ const extra = {
   '/api/sync': createSyncHandler({ env: accountEnv, store }),
   '/api/push': createPushHandler({ env: accountEnv, store, sender: mock ? async () => 'sent' : undefined }),
   // Mock media: every audio segment becomes a numbered Hebrew sentence; every image becomes a short page.
+  '/api/apk': createApkHandler({ fetchImpl: mock ? async () => new Response(JSON.stringify({ body: 'גרסה 2.0.7 (אפליקציה מלאה)', assets: [{ name: 'StudyFlow.apk', size: 4512000, updated_at: '2026-11-29T08:00:00Z', browser_download_url: 'https://github.com/Elior-sasi/studyflow/releases/download/android/StudyFlow.apk' }] })) : fetch }),
   '/api/media': createMediaHandler({ env: mock ? { GROQ_API_KEY: 'mock', LUMI_ACCESS_CODE: 'test-code' } : process.env, fetchImpl: mock ? (() => { let n = 0; return async url => /transcriptions/.test(url)
     ? new Response(JSON.stringify({ text: `קטע ${++n}: המרצה הסביר על התפלגות נורמלית וסטיית תקן.` }), { status: 200 })
     : new Response(JSON.stringify({ choices: [{ message: { content: '# עמוד סרוק\nהתפלגות נורמלית היא התפלגות בצורת פעמון.\nתיאור תרשים: עקומת פעמון.' } }] }), { status: 200 }); })() : fetch }),
@@ -76,7 +78,7 @@ http.createServer(async (req, res) => {
     res.end(Buffer.from(await r.arrayBuffer()));
     return;
   }
-  const path = url.pathname === '/' ? '/index.html' : normalize(url.pathname);
+  const path = url.pathname === '/' ? '/index.html' : url.pathname === '/download' || url.pathname === '/download/' ? '/download/index.html' : normalize(url.pathname);
   if (!ALLOWED.has(path)) { res.writeHead(404); res.end('not found'); return; }
   try {
     const data = await readFile(join(root, path));

@@ -510,6 +510,16 @@ test('text recognition from a photo and from a scanned PDF', async () => {
   assert.match(await main().innerText(), /כרטיס 1 מתוך 2/);
 });
 
+test('download page: version, accessible, and the app does not take it over', async () => {
+  await page.goto(BASE + '/download/');
+  await page.locator('#version', { hasText: 'גרסה 2.0.7' }).waitFor();
+  assert.match(await page.locator('#dl-meta').innerText(), /4\.3 MB/);
+  assert.equal(await page.getByRole('link', { name: /הורדה לאנדרואיד/ }).getAttribute('href'), 'https://github.com/Elior-sasi/studyflow/releases/download/android/StudyFlow.apk');
+  await axe('download page');
+  await page.goto(BASE + '/#home');
+  await page.locator('main h1').waitFor();
+});
+
 test('a malformed link opens home, and the mascot has unique ids', async () => {
   await page.goto(BASE + '/#%E0%A4%A');
   await page.reload();
