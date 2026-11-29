@@ -6,7 +6,7 @@ import { icon } from './icons.mjs';
 import * as V from './views.mjs';
 import { pptxToMarkdown, pdfToMarkdown, imageToDataURL, pdfPageImages } from './importers.mjs';
 import * as Local from './local.mjs';
-import { recorderSupport, startRecording, transcriptMarkdown } from './recorder.mjs';
+import { recorderSupport, startRecording, transcriptMarkdown, liveSupport, startLive } from './recorder.mjs';
 import * as C from './cloud.mjs';
 
 // Handle a Google sign-in redirect before anything reads the URL hash.
@@ -79,7 +79,7 @@ const ui = {
   speech: { noteId: null, playing: false, error: '' },
   voice: { on: false, heard: '', error: '' },
   rec: { state: 'idle', courseId: '', title: '', consent: false, segments: [], elapsed: 0, warning: '', ctl: null },
-  media: { transcribe: false, ocr: false, recorder: recorderSupport() },
+  media: { transcribe: false, ocr: false, recorder: recorderSupport(), live: liveSupport() },
   teach: { noteId: '', card: '', text: '', busy: false, feedback: null, forCard: '', error: '', via: '', dictating: false },
 };
 let session = null;
@@ -190,7 +190,7 @@ function render(focus = false) {
   const env = { bytes: new Blob([raw || '']).size, canUndo: undoStack.length > 0, moodle: moodleConn(), account: C.session(), sync: { ...C.syncMeta(), ...cloud }, push: { support: C.pushSupport(), on: Boolean(C.pushState()) }, install: isNative ? 'installed' : installPrompt ? 'prompt' : (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone) ? 'installed' : /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'ios' : /Android/.test(navigator.userAgent) ? 'android' : 'other' };
   const view = {
     home: () => V.home(state, ui), lumi: () => V.lumiView(state, ui), courses: () => V.courses(state, ui),
-    course: () => V.courseDetail(state, ui, r.id), lesson: () => V.lesson(state, ui, r.id), record: () => V.recordView(state, { ...ui, media: { ...ui.media, transcribe: ui.media.transcribe && ui.ai.verified } }, r.id), plan: () => V.plan(state, ui),
+    course: () => V.courseDetail(state, ui, r.id), lesson: () => V.lesson(state, ui, r.id), record: () => V.recordView(state, { ...ui, native: isNative, media: { ...ui.media, transcribe: ui.media.transcribe && ui.ai.verified } }, r.id), plan: () => V.plan(state, ui),
     progress: () => V.progress(state, ui), print: () => V.printView(state, ui, r.id), more: () => V.more(state, ui, env), practice: () => V.practice(state, ui),
   }[r.name];
   $('main').innerHTML = view();
@@ -881,7 +881,34 @@ const actions = {
     if (ui.rec.state === 'recording') return;
     const title = ($('rec-title')?.value || '').trim().slice(0, 200) || 'הרצאה';
     if (!$('rec-consent')?.checked) { status('צריך לאשר שיש הסכמה להקלטה.'); $('rec-consent')?.focus(); return; }
-    ui.rec = { state: 'recording', courseId, title, consent: true, segments: [], elapsed: 0, warning: '', ctl: null };
+    const mode = document.querySelector('input[name=rec-mode]:checked')?.value || 'cloud';
+    if (mode === 'live') {
+      ui.rec = { state: 'recording', mode, courseId, title, consent: true, segments: [], elapsed: 0, warning: '', ctl: null };
+      const bin = t => Math.floor(t / (SEG_MIN * 60_000));
+      ui.rec.ctl = startLive({
+        onFinal: (text, t) => {
+          const i = bin(t);
+          while (ui.rec.segments.length <= i) ui.rec.segments.push({ n: ui.rec.segments.length, status: 'done', text: '', count: 0 });
+          const seg = ui.rec.segments[i];
+          seg.text = (seg.text + ' ' + text).trim(); seg.count++;
+          try { localStorage.setItem('studyflow-rec-draft', JSON.stringify({ courseId, title, segments: ui.rec.segments.map(x => ({ text: x.text })) })); } catch {}
+          renderRec();
+        },
+        onInterim: text => { const el = $('rec-interim'); if (el) el.textContent = text; },
+        onStop: reason => {
+          stopRecTick();
+          if (reason === 'denied') ui.rec.warning = 'אין הרשאה לזיהוי דיבור. אפשר לאשר אותה בהגדרות הטלפון.';
+          if (reason === 'error') ui.rec.warning = 'זיהוי הדיבור של הטלפון הפסיק לעבוד. מה שזוהה עד עכשיו נשמר.';
+          ui.rec.state = 'review';
+          status(reason === 'user' ? 'התמלול הסתיים.' : 'התמלול נעצר.');
+          renderRec();
+        },
+      });
+      render(); status('התמלול החי התחיל.');
+      recTick = setInterval(() => { ui.rec.elapsed = ui.rec.ctl?.elapsed() || 0; const el = $('rec-time'); if (el) el.textContent = V.clock(ui.rec.elapsed); }, 1000);
+      return;
+    }
+    ui.rec = { state: 'recording', mode, courseId, title, consent: true, segments: [], elapsed: 0, warning: '', ctl: null };
     try {
       ui.rec.ctl = await startRecording({
         segmentMs: SEG_MIN * 60_000,

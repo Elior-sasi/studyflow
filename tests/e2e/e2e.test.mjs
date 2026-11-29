@@ -446,12 +446,13 @@ test('lecture recording: consent, live transcription, saved as a lesson', async 
   await page.locator('a.row-link', { hasText: 'סטטיסטיקה' }).first().click();
   await page.getByRole('button', { name: 'הקלטת הרצאה' }).click();
   await page.getByRole('heading', { level: 1, name: 'הקלטת הרצאה' }).waitFor();
-  await page.getByRole('button', { name: 'התחלת הקלטה' }).click();
+  await page.getByRole('button', { name: 'התחלה', exact: true }).click();
   assert.match(await page.locator('#status').innerText(), /הסכמה להקלטה/);
   await axe('record setup');
   await page.getByLabel('שם השיעור').fill('הרצאה 5 - התפלגויות');
   await page.getByLabel(/המרצה הסכים/).check();
-  await page.getByRole('button', { name: 'התחלת הקלטה' }).click();
+  await page.getByRole('radio', { name: /הקלטה ותמלול בענן/ }).check();
+  await page.getByRole('button', { name: 'התחלה', exact: true }).click();
   await page.locator('#rec-time').waitFor();
   await page.waitForTimeout(2500);
   await axe('recording');
@@ -462,6 +463,34 @@ test('lecture recording: consent, live transcription, saved as a lesson', async 
   await page.waitForURL(/#lesson\//);
   await page.locator('main', { hasText: 'תמלול הרצאה' }).waitFor();
   assert.match(await main().innerText(), /דקות 0-4/);
+});
+
+test('live transcription with the phone recognizer: phrases become a lesson, no audio kept', async () => {
+  await page.evaluate(() => {
+    // A stand-in for the built-in recognizer: two final phrases, then it ends (and is restarted) like the real one.
+    class FakeSR {
+      start() { const said = ['ההרצאה היום על רגרסיה', 'מקדם המתאם נע בין מינוס אחת לאחת']; let i = 0;
+        this.t = setInterval(() => { if (i < said.length) { const r = Object.assign([{ transcript: said[i++] }], { isFinal: true }); this.onresult?.({ resultIndex: 0, results: [r] }); } else { clearInterval(this.t); this.onend?.(); } }, 200); }
+      stop() { clearInterval(this.t); }
+    }
+    window.SpeechRecognition = window.webkitSpeechRecognition = FakeSR;
+  });
+  await go('courses');
+  await page.getByRole('button', { name: 'הכל' }).click();
+  await page.locator('a.row-link', { hasText: 'סטטיסטיקה' }).first().click();
+  await page.getByRole('button', { name: 'הקלטת הרצאה' }).click();
+  await page.getByRole('heading', { level: 1, name: 'הקלטת הרצאה' }).waitFor();
+  await page.getByLabel('שם השיעור').fill('תמלול חי');
+  await page.getByRole('radio', { name: /תמלול חי מהטלפון/ }).check();
+  await page.getByLabel(/המרצה הסכים/).check();
+  await axe('record mode choice');
+  await page.getByRole('button', { name: 'התחלה', exact: true }).click();
+  await page.locator('main', { hasText: 'מקדם המתאם' }).waitFor({ timeout: 10000 });
+  await axe('live transcription');
+  await page.getByRole('button', { name: 'סיום התמלול' }).click();
+  await page.getByRole('button', { name: 'שמירת התמלול כשיעור' }).click();
+  await page.locator('main', { hasText: 'תמלול הרצאה' }).waitFor();
+  assert.match(await main().innerText(), /ההרצאה היום על רגרסיה/);
 });
 
 test('text recognition from a photo and from a scanned PDF', async () => {

@@ -319,10 +319,23 @@ export function recordView(st, ui, courseId) {
   const R = ui.rec, mine = R.courseId === courseId;
   const segs = mine ? R.segments : [], ok = segs.filter(x => x.status === 'done').length, bad = segs.filter(x => x.status === 'error').length, wait = segs.filter(x => x.status !== 'done' && x.status !== 'error').length;
   const head = `<div class="page-head"><a class="button icon-btn ghost" href="#course/${esc(c.id)}" aria-label="חזרה לקורס">${icon('back')}</a><div style="flex:1"><h1 tabindex="-1" style="margin:0">הקלטת הרצאה</h1><p class="muted" style="margin:0">${esc(c.name)}</p></div></div>`;
-  if (!ui.media.transcribe) return `${head}<section class="card"><p>${ui.ai.verified ? 'התמלול לא מוגדר בשרת (חסר מפתח Groq).' : 'התמלול דורש את לומי AI. מזינים קוד גישה במסך "עוד", בחלק "לומי AI".'}</p></section>`;
-  if (!ui.media.recorder) return `${head}<section class="card"><p>הדפדפן הזה לא תומך בהקלטה. באייפון צריך iOS 14.3 ומעלה ו-Safari.</p></section>`;
+  const cloud = ui.media.transcribe && ui.media.recorder, phone = ui.media.live;
+  if (!cloud && !phone) return `${head}<section class="card"><p>${!ui.media.recorder ? 'הדפדפן הזה לא תומך בהקלטה ולא בזיהוי דיבור.' : ui.ai.verified ? 'התמלול לא מוגדר בשרת, וזיהוי הדיבור של הטלפון לא זמין בדפדפן הזה.' : 'התמלול בענן דורש את לומי AI (קוד גישה במסך "עוד"), וזיהוי הדיבור של הטלפון לא זמין בדפדפן הזה.'}</p></section>`;
   if (mine && (R.state === 'recording' || R.state === 'finishing' || R.state === 'review')) {
     const live = segs.filter(x => x.text).map(x => x.text).join(' ');
+    if (R.mode === 'live') {
+      const phrases = segs.reduce((a, x) => a + (x.count || 0), 0);
+      return `${head}<section class="card rec-card" aria-labelledby="rec-h">
+      <h2 id="rec-h">${R.state === 'recording' ? '<span class="rec-dot" aria-hidden="true"></span>תמלול חי' : 'התמלול הסתיים'}</h2>
+      <p class="rec-time" role="timer" aria-live="off" id="rec-time">${clock(R.elapsed)}</p>
+      <p>${esc(R.title)}</p>
+      <p class="muted">${phrases} משפטים זוהו. אין הקלטה - רק טקסט.</p>
+      ${R.warning ? `<p class="warn-text" role="alert">${esc(R.warning)}</p>` : ''}
+      <div class="actions">${R.state === 'recording' ? btn(icon('stop') + ' סיום התמלול', 'rec-stop', '', 'primary big') : btn(icon('check') + ' שמירת התמלול כשיעור', 'rec-save', '', 'primary') + btn('מחיקה בלי לשמור', 'rec-discard')}</div>
+      ${R.state === 'recording' ? '<p class="hint">כדאי להניח את הטלפון קרוב למרצה. המסך נשאר דלוק - אל תעברו לאפליקציה אחרת.</p>' : ''}
+    </section>
+    <section class="card" aria-labelledby="rec-live-h"><h2 id="rec-live-h">התמלול עד עכשיו</h2><p class="rec-live">${esc(live.length > 1200 ? '…' + live.slice(-1200) : live) || '<span class="muted">מחכה לדיבור…</span>'}${R.state === 'recording' ? ` <span class="muted" id="rec-interim"></span>` : ''}</p></section>`;
+    }
     return `${head}<section class="card rec-card" aria-labelledby="rec-h">
       <h2 id="rec-h">${R.state === 'recording' ? '<span class="rec-dot" aria-hidden="true"></span>מקליט' : R.state === 'finishing' ? 'מסיים את התמלול…' : 'ההקלטה הסתיימה'}</h2>
       <p class="rec-time" role="timer" aria-live="off" id="rec-time">${clock(R.elapsed)}</p>
@@ -337,9 +350,13 @@ export function recordView(st, ui, courseId) {
   const def = 'הרצאה ' + new Date().toLocaleDateString('he-IL');
   return `${head}<section class="card" aria-labelledby="rec-setup-h"><h2 id="rec-setup-h">לפני שמתחילים</h2>
     <label for="rec-title">שם השיעור</label><input id="rec-title" maxlength="200" value="${esc(mine && R.title ? R.title : def)}">
+    <fieldset class="choice"><legend>איך לתמלל</legend>
+      ${cloud ? `<label class="check"><input type="radio" name="rec-mode" value="cloud" ${R.mode !== 'live' || !phone ? 'checked' : ''}> <span><b>הקלטה ותמלול בענן</b><br><span class="muted small">תמלול מדויק ושלם יותר, דורש אינטרנט. כל 4 דקות הקטע נשלח לתמלול בעברית (ivrit.ai, ובגיבוי Groq), ומיד אחר כך נמחק.</span></span></label>` : ''}
+      ${phone ? `<label class="check"><input type="radio" name="rec-mode" value="live" ${R.mode === 'live' || !cloud ? 'checked' : ''}> <span><b>תמלול חי מהטלפון</b><br><span class="muted small">חינמי, בזיהוי הדיבור של הטלפון. בלי הקלטה, ולפעמים מפספס מילים כשיש שקט או רעש.${ui.native ? ' עובד גם בלי אינטרנט אם חבילת העברית מותקנת בטלפון.' : ''}</span></span></label>` : ''}
+    </fieldset>
     <label class="check"><input type="checkbox" id="rec-consent" ${mine && R.consent ? 'checked' : ''}> המרצה הסכים/ה להקלטה, או שהמוסד מתיר להקליט</label>
-    <p class="hint">ההקלטה עצמה לא נשמרת. כל 4 דקות הקטע נשלח לתמלול בעברית (ivrit.ai, ובגיבוי Groq), ומיד אחר כך נמחק מהזיכרון. התמלול נשמר כשיעור בקורס, ומשם אפשר לבקש מלומי סיכום, שאלות או מצגת.</p>
-    <div class="actions">${btn(icon('mic') + ' התחלת הקלטה', 'rec-start', c.id, 'primary big')}</div></section>`;
+    <p class="hint">התמלול נשמר כשיעור בקורס, ומשם אפשר לבקש מלומי סיכום, שאלות או מצגת.</p>
+    <div class="actions">${btn(icon('mic') + ' התחלה', 'rec-start', c.id, 'primary big')}</div></section>`;
 }
 
 // ---------- Progress ----------
