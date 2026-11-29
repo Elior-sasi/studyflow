@@ -93,3 +93,15 @@ test('apk: version, date and size from the GitHub release, cached at the edge', 
   const down = createApkHandler({ fetchImpl: async () => new Response('', { status: 403 }) });
   assert.equal((await down.GET()).status, 502);
 });
+
+test("a user's own Groq key: no access code, only that key is used, never the server keys", async () => {
+  const seen = [];
+  const h = createMediaHandler({ env: { ...env, RUNPOD_API_KEY: 'rp', RUNPOD_ENDPOINT_ID: 'e' }, fetchImpl: async (url, init) => { seen.push([url, init.headers.authorization]); return /chat/.test(url) ? new Response(JSON.stringify({ choices: [{ message: { content: 'טקסט' } }] })) : new Response(JSON.stringify({ text: 'שלום' })); } });
+  const key = 'gsk_' + 'a'.repeat(40);
+  const t = await h.POST(req('transcribe', { headers: { 'content-type': 'audio/webm', 'x-user-key': key }, body: new Uint8Array(5000) }));
+  assert.deepEqual(await t.json(), { text: 'שלום', via: 'Groq Whisper' });
+  const o = await h.POST(req('ocr', { headers: { 'content-type': 'application/json', 'x-user-key': key }, body: JSON.stringify({ image: 'data:image/jpeg;base64,AAAA' }) }));
+  assert.equal((await o.json()).via, 'Groq');
+  assert.ok(seen.every(([u, a]) => /groq/.test(u) && a === 'Bearer ' + key), 'only Groq, only with the user key');
+  assert.equal((await h.POST(req('transcribe', { headers: { 'content-type': 'audio/webm', 'x-user-key': 'nope' }, body: new Uint8Array(5000) }))).status, 400);
+});

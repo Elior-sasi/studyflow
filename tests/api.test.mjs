@@ -210,3 +210,17 @@ test('answers use a regular hyphen and no bold in chat', async () => {
   const h = createHandler({ env: { ...env, GROQ_API_KEY: 'q' }, fetchImpl: async () => new Response(JSON.stringify({ choices: [{ message: { content: '**דוגמה:** ממוצע – סכום — חלקי מספר' } }] }), { status: 200 }) });
   assert.equal((await (await h.POST(post(chat(), ipHeader()))).json()).text, 'דוגמה: ממוצע - סכום - חלקי מספר');
 });
+
+test("Lumi with a user's own Groq key: works without the server being configured, bad keys are reported", async () => {
+  const key = 'gsk_' + 'b'.repeat(40);
+  const calls = [];
+  const h = createHandler({ env: {}, fetchImpl: async (url, init) => { calls.push([url, init.headers.authorization]); return init.headers.authorization === 'Bearer ' + key ? new Response(JSON.stringify({ choices: [{ message: { content: 'מוכן' } }] })) : new Response('{"error":{"message":"invalid"}}', { status: 401 }); } });
+  const mk = (k, body) => new Request('https://sf.example/api/lumi', { method: 'POST', headers: { 'content-type': 'application/json', 'x-user-key': k, 'x-forwarded-for': '10.9.' + Math.random() }, body: JSON.stringify({ code: '', ...body }) });
+  const ok = await h.POST(mk(key, { mode: 'ping' }));
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).via, 'Groq');
+  assert.ok(calls.every(([u]) => /groq/.test(u)));
+  const bad = await h.POST(mk('gsk_' + 'c'.repeat(40), { mode: 'ping' }));
+  assert.deepEqual([bad.status, (await bad.json()).error], [401, 'bad_user_key']);
+  assert.equal((await h.POST(mk('not-a-key', { mode: 'ping' }))).status, 400);
+});

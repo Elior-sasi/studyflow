@@ -510,6 +510,27 @@ test('text recognition from a photo and from a scanned PDF', async () => {
   assert.match(await main().innerText(), /כרטיס 1 מתוך 2/);
 });
 
+test("own Groq key: a friend connects Lumi with a free account of his own", async () => {
+  await go('more');
+  await page.getByRole('button', { name: 'ניתוק מהמכשיר הזה' }).click();
+  await page.getByRole('heading', { name: /חיבור חינמי עם חשבון משלך/ }).waitFor();
+  assert.equal(await page.getByRole('link', { name: 'פתיחת Groq' }).getAttribute('href'), 'https://console.groq.com/keys');
+  await axe('own key setup');
+  await page.getByLabel('או מדביקים כאן ידנית').fill('not-a-key');
+  await page.getByRole('button', { name: 'חיבור עם המפתח שהודבק' }).click();
+  assert.match(await page.locator('#status').innerText(), /לא נראה כמו מפתח/);
+  await page.getByLabel('או מדביקים כאן ידנית').fill('gsk_bad' + 'x'.repeat(30));
+  await page.getByRole('button', { name: 'חיבור עם המפתח שהודבק' }).click();
+  await page.locator('#status', { hasText: 'לא תקין' }).waitFor();
+  await page.getByLabel('או מדביקים כאן ידנית').fill('gsk_' + 'g'.repeat(40));
+  await page.getByRole('button', { name: 'חיבור עם המפתח שהודבק' }).click();
+  await page.locator('.badge.ok', { hasText: 'מחובר עם המפתח שלך' }).waitFor();
+  await go('lumi');
+  await page.getByLabel('הודעה ללומי').fill('מה זה משפט הגבול המרכזי?');
+  await page.getByRole('button', { name: 'שליחה' }).click();
+  await page.locator('.bubble.bot', { hasText: 'Groq' }).last().waitFor();
+});
+
 test('download page: version, accessible, and the app does not take it over', async () => {
   await page.goto(BASE + '/download/');
   await page.locator('#version', { hasText: 'גרסה 2.0.7' }).waitFor();

@@ -387,3 +387,10 @@ fieldset.choice { border: 1px solid var(--glass-border); border-radius: 16px; pa
 fieldset.choice legend { padding: 0 .3rem; font-weight: 600; }
 fieldset.choice .check { align-items: flex-start; padding: .45rem 0; }
 fieldset.choice .check input { margin-top: .25rem; }
+.own-key { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--glass-border); }
+.own-key h3 { margin: 0 0 .4rem; font-size: 1.05rem; }
+.steps-mini { margin: 0 0 .6rem; padding-inline-start: 1.3rem; }
+.steps-mini li { padding: .3rem 0; }
+.steps-mini .button { margin-inline-start: .4rem; }
+.row-input { display: flex; gap: .5rem; align-items: center; }
+.row-input input { flex: 1; min-width: 0; }

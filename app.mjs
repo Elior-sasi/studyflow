@@ -19,6 +19,7 @@ window.addEventListener('appinstalled', () => { installPrompt = null; status('St
 const $ = id => document.getElementById(id);
 const KEY = 'studyflow-v2'; // storage key kept for continuity; the stored object carries its own schema version
 const AI_KEY = 'studyflow-lumi-code';
+const USER_KEY = 'studyflow-user-key'; // the user's own Groq key (never in backups, never stored on the server)
 const MOODLE_KEY = 'studyflow-moodle'; // {site, token, siteName, user}; never included in backups
 
 // ---------- Storage ----------
@@ -497,8 +498,11 @@ function updateTimer() {
 setInterval(updateTimer, 1000);
 
 // ---------- Lumi client ----------
-const AI_ERRORS = { not_configured: 'השרת לא הוגדר עם ספק AI.', unauthorized: 'קוד הגישה שגוי.', rate_limited: 'יותר מדי בקשות. כדאי לנסות שוב בעוד כמה דקות.', provider_busy: 'שירות ה-AI עמוס כרגע. כדאי לנסות שוב.', provider_error: 'שירות ה-AI החזיר שגיאה.', provider_unreachable: 'לא ניתן להגיע לשירות ה-AI.', invalid_request: 'הבקשה לא תקינה (ייתכן שהטקסט ארוך מדי).', too_large: 'הטקסט ארוך מדי לשליחה.', bad_format: 'התשובה של ה-AI לא הייתה בפורמט הצפוי.', empty_response: 'התקבלה תשובה ריקה.' };
+const AI_ERRORS = { not_configured: 'השרת לא הוגדר עם ספק AI.', unauthorized: 'קוד הגישה שגוי.', rate_limited: 'יותר מדי בקשות. כדאי לנסות שוב בעוד כמה דקות.', provider_busy: 'שירות ה-AI עמוס כרגע. כדאי לנסות שוב.', provider_error: 'שירות ה-AI החזיר שגיאה.', provider_unreachable: 'לא ניתן להגיע לשירות ה-AI.', invalid_request: 'הבקשה לא תקינה (ייתכן שהטקסט ארוך מדי).', too_large: 'הטקסט ארוך מדי לשליחה.', bad_format: 'התשובה של ה-AI לא הייתה בפורמט הצפוי.', empty_response: 'התקבלה תשובה ריקה.', bad_user_key: 'מפתח ה-Groq לא תקין או בוטל.' };
 const aiCode = () => { try { return localStorage.getItem(AI_KEY) || ''; } catch { return ''; } };
+const userKey = () => { try { return localStorage.getItem(USER_KEY) || ''; } catch { return ''; } };
+/** Headers that carry the user's own key, when there is one. */
+const keyHeaders = (k = userKey()) => (k ? { 'x-user-key': k } : {});
 const FAST_MODES = ['ping', 'chat', 'teach', 'questions'];
 /** Use Lumi AI when it is connected; otherwise, or when it fails, the on-device helper. Returns [result, aiError]. */
 async function aiOrLocal(body, local) {
@@ -506,15 +510,15 @@ async function aiOrLocal(body, local) {
   try { return [await callLumi(body), '']; }
   catch (e) { return [local(), e.message]; }
 }
-async function callLumi(body, code = aiCode()) {
+async function callLumi(body, code = aiCode(), key = userKey()) {
   if (!navigator.onLine) throw Error('אין חיבור לרשת. לומי AI זמין רק כשיש אינטרנט.');
   const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), body.mode === 'chat' || body.mode === 'ping' ? 45_000 : FAST_MODES.includes(body.mode) ? 65_000 : 125_000);
   let r;
   try {
-    r = await fetch('/api/lumi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, code, address: state.settings.address }), signal: ctrl.signal });
+    r = await fetch('/api/lumi', { method: 'POST', headers: { 'content-type': 'application/json', ...keyHeaders(key) }, body: JSON.stringify({ ...body, code: key ? '' : code, address: state.settings.address }), signal: ctrl.signal });
   } catch { throw Error('לא ניתן להגיע לשרת של לומי.'); } finally { clearTimeout(timer); }
   const j = await r.json().catch(() => ({}));
-  if (r.status === 401) { ui.ai.verified = false; try { localStorage.removeItem(AI_KEY); } catch {} }
+  if (r.status === 401) { ui.ai.verified = false; try { localStorage.removeItem(key ? USER_KEY : AI_KEY); } catch {} }
   if (!r.ok) throw Error((AI_ERRORS[j.error] || 'לומי לא הצליח לענות כרגע.') + (j.upstream ? ` (קוד ${j.upstream}${j.detail ? ': ' + j.detail : ''})` : ''));
   return j;
 }
@@ -527,10 +531,13 @@ async function aiInit() {
     const info = await r.json();
     ui.ai.configured = Boolean(info.configured);
     ui.ai.provider = (info.providers || []).join(' ← ') || '';
-    if (ui.ai.configured && aiCode()) {
+    ui.ai.mine = Boolean(userKey());
+    if (ui.ai.mine) {
+      try { await callLumi({ mode: 'ping' }); ui.ai.verified = true; ui.ai.provider = 'Groq (המפתח שלך)'; } catch { ui.ai.verified = false; ui.ai.mine = Boolean(userKey()); }
+    } else if (ui.ai.configured && aiCode()) {
       try { await callLumi({ mode: 'ping' }); ui.ai.verified = true; } catch { ui.ai.verified = false; }
     }
-    try { const m = await fetch('/api/media', { cache: 'no-store' }).then(x => x.json()); ui.media.transcribe = Boolean(m.transcribe); ui.media.ocr = Boolean(m.ocr); } catch {}
+    try { const m = await fetch('/api/media', { cache: 'no-store' }).then(x => x.json()); ui.media.transcribe = Boolean(m.transcribe) || ui.ai.mine; ui.media.ocr = Boolean(m.ocr) || ui.ai.mine; } catch { if (ui.ai.mine) ui.media.transcribe = ui.media.ocr = true; }
   } catch {
     ui.ai.configured = false;
     ui.ai.reason = navigator.onLine ? 'שרת ה-AI לא נמצא בכתובת הזו.' : 'אין כרגע חיבור לרשת.';
@@ -543,7 +550,7 @@ const canOCR = () => ui.media.ocr && ui.ai.verified;
 async function ocrImage(dataURL) {
   const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 70_000);
   try {
-    const r = await fetch('/api/media?op=ocr', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: aiCode(), image: dataURL }) });
+    const r = await fetch('/api/media?op=ocr', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', ...keyHeaders() }, body: JSON.stringify({ code: aiCode(), image: dataURL }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Error(j.error === 'unauthorized' ? 'קוד הגישה של לומי שגוי.' : j.error === 'rate_limited' || j.error === 'provider_busy' ? 'שירות זיהוי הטקסט עמוס. נסו שוב בעוד דקה.' : 'זיהוי הטקסט נכשל.');
     return j.text || '';
@@ -579,7 +586,7 @@ async function transcribeSegment(seg) {
   try {
     const c = state.courses.find(x => x.id === ui.rec.courseId);
     const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 70_000);
-    const r = await fetch('/api/media?op=transcribe', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': seg.blob.type || 'audio/webm', 'x-lumi-code': aiCode(), 'x-context': encodeURIComponent(('הרצאה בקורס ' + (c?.name || '')).slice(0, 150)) }, body: seg.blob });
+    const r = await fetch('/api/media?op=transcribe', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': seg.blob.type || 'audio/webm', 'x-lumi-code': aiCode(), ...keyHeaders(), 'x-context': encodeURIComponent(('הרצאה בקורס ' + (c?.name || '')).slice(0, 150)) }, body: seg.blob });
     clearTimeout(t);
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Error(j.error === 'rate_limited' || j.error === 'provider_busy' ? 'השירות עמוס' : j.error === 'unauthorized' ? 'קוד הגישה שגוי' : 'התמלול נכשל');
@@ -812,7 +819,24 @@ const actions = {
     render();
   },
   'lumi-chip': q => sendChat(q),
-  'ai-forget': () => { try { localStorage.removeItem(AI_KEY); } catch {} ui.ai.verified = false; render(); status('לומי AI נותק במכשיר הזה.'); },
+  'ai-forget': () => { try { localStorage.removeItem(AI_KEY); localStorage.removeItem(USER_KEY); } catch {} ui.ai.verified = false; ui.ai.mine = false; aiInit(); render(); status('לומי AI נותק במכשיר הזה.'); },
+  'user-key-paste': async () => {
+    let t = '';
+    try { t = (await navigator.clipboard.readText()).trim(); } catch {}
+    if (!t) { status('לא הצלחתי לקרוא את הלוח. אפשר להדביק את המפתח בשדה ידנית.'); $('user-key')?.focus(); return; }
+    if ($('user-key')) $('user-key').value = t;
+    await actions['user-key-connect']();
+  },
+  'user-key-connect': async () => {
+    const k = ($('user-key')?.value || '').trim();
+    if (!/^gsk_[A-Za-z0-9]{20,80}$/.test(k)) { status('זה לא נראה כמו מפתח של Groq. מפתח מתחיל ב-gsk_ וארוך.'); $('user-key')?.focus(); return; }
+    status('בודק את המפתח מול Groq…');
+    await callLumi({ mode: 'ping' }, '', k);
+    try { localStorage.setItem(USER_KEY, k); } catch {}
+    Object.assign(ui.ai, { verified: true, mine: true, provider: 'Groq (המפתח שלך)' });
+    ui.media.transcribe = ui.media.ocr = true;
+    render(); status('לומי AI מחובר עם המפתח שלך.');
+  },
   'ai-improve': async id => {
     const n = state.notes.find(x => x.id === id);
     if (!n) return;

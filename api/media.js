@@ -1,4 +1,5 @@
 import { originOk, withCors } from './_lib/core.js';
+const USER_KEY = /^gsk_[A-Za-z0-9]{20,80}$/;
 // Lecture transcription (speech to text) and text recognition from images (OCR).
 // POST /api/media?op=transcribe  raw audio body (audio/*), header x-lumi-code. ivrit.ai Hebrew Whisper on RunPod
 //                                (RUNPOD_API_KEY + RUNPOD_ENDPOINT_ID) when set, Groq Whisper (GROQ_API_KEY) otherwise or as fallback.
@@ -37,9 +38,10 @@ export function speechText(d) {
 
 export const OCR_PROMPT = 'העתק במדויק את כל הטקסט שמופיע בתמונה, בסדר הקריאה הנכון (עברית מימין לשמאל). שמור כותרות בשורות נפרדות שמתחילות ב-"# ", ורשימות עם "- ". נוסחאות כתוב בטקסט רגיל קריא (למשל x^2 + 3). אם יש תרשים או גרף, הוסף בסוף שורה אחת שמתחילה ב-"תיאור תרשים:" ומתארת אותו בקצרה. אל תוסיף הסברים משלך, אל תתרגם ואל תשלים טקסט שלא מופיע. אם אין טקסט בתמונה, החזר רק: אין טקסט';
 
-export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
+export function createMediaHandler({ env: serverEnv, fetchImpl, now = () => Date.now() }) {
+  const env = serverEnv;
   const ready = op => Boolean(env.LUMI_ACCESS_CODE && (op === 'transcribe' ? env.GROQ_API_KEY || (env.RUNPOD_API_KEY && env.RUNPOD_ENDPOINT_ID) : env.GEMINI_API_KEY || env.GROQ_API_KEY));
-  async function transcribe(request) {
+  async function transcribe(request, env) {
     const type = request.headers.get('content-type') || '';
     if (!AUDIO_TYPES.test(type)) return json(415, { error: 'unsupported_media_type' });
     const len = Number(request.headers.get('content-length') || 0);
@@ -50,7 +52,7 @@ export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
     const context = decodeURIComponent(request.headers.get('x-context') || '').slice(0, 200);
     // ivrit.ai's Hebrew Whisper on a RunPod serverless endpoint when configured; Groq Whisper otherwise or as fallback.
     if (env.RUNPOD_API_KEY && env.RUNPOD_ENDPOINT_ID) {
-      const r = await ivrit(audio, context);
+      const r = await ivrit(audio, context, env);
       if (r) return json(200, r);
       if (!env.GROQ_API_KEY) return json(504, { error: 'provider_unreachable' });
     }
@@ -74,7 +76,7 @@ export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
     finally { clearTimeout(timer); }
   }
   /** ivrit.ai on RunPod. Returns null when it is not ready in time (cold start) or fails, so Groq can take the segment. */
-  async function ivrit(audio, context) {
+  async function ivrit(audio, context, env) {
     const started = now(), budget = 38_000;
     const base = `https://api.runpod.ai/v2/${encodeURIComponent(env.RUNPOD_ENDPOINT_ID)}`;
     const headers = { 'content-type': 'application/json', authorization: 'Bearer ' + env.RUNPOD_API_KEY };
@@ -99,14 +101,14 @@ export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
     walk(job.output);
     return { text: speechText({ text: texts.join(' ') }), via: 'ivrit.ai' };
   }
-  async function ocr(request) {
+  async function ocr(request, env) {
     if (!/^application\/json\b/i.test(request.headers.get('content-type') || '')) return json(415, { error: 'unsupported_media_type' });
     const text = await request.text();
     if (text.length > IMAGE_MAX + 2000) return json(413, { error: 'too_large' });
     let b; try { b = JSON.parse(text); } catch { return json(400, { error: 'invalid_json' }); }
     const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(b?.image || '');
     if (!m || m[2].length > IMAGE_MAX) return json(400, { error: 'invalid_request' });
-    if (!sameSecret(b.code, env.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
+    if (!env.USER && !sameSecret(b.code, env.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
     const both = [env.GROQ_API_KEY && 'groq', env.GEMINI_API_KEY && 'gemini'].filter(Boolean);
     const order = env.OCR_PROVIDER === 'gemini' ? both.reverse() : both;
     let last = null;
@@ -145,16 +147,20 @@ export function createMediaHandler({ env, fetchImpl, now = () => Date.now() }) {
     async POST(request) {
       const op = new URL(request.url).searchParams.get('op');
       if (op !== 'transcribe' && op !== 'ocr') return json(404, { error: 'not_found' });
-      if (!ready(op)) return json(503, { error: 'not_configured' });
+      if (!ready(op) && !request.headers.get('x-user-key')) return json(503, { error: 'not_configured' });
       const origin = request.headers.get('origin');
       if (!originOk(request)) return json(403, { error: 'forbidden_origin' });
       const ip = (request.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
       if (limited(op + ':' + ip, LIMIT[op], now())) return json(429, { error: 'rate_limited' });
+      // A user's own Groq key replaces the server keys (and the access code) for this request only.
+      const userKey = request.headers.get('x-user-key') || '';
+      if (userKey && !USER_KEY.test(userKey)) return json(400, { error: 'bad_user_key' });
+      const E = userKey ? { GROQ_API_KEY: userKey, LUMI_ACCESS_CODE: '', USER: true } : serverEnv;
       if (op === 'transcribe') {
-        if (!sameSecret(request.headers.get('x-lumi-code') || '', env.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
-        return transcribe(request);
+        if (!userKey && !sameSecret(request.headers.get('x-lumi-code') || '', E.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
+        return transcribe(request, E);
       }
-      return ocr(request);
+      return ocr(request, E);
     },
   };
 }

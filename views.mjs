@@ -454,10 +454,20 @@ export function more(st, ui, env) {
   </section>
 
   <section class="card" aria-labelledby="ai-h"><h2 id="ai-h">לומי AI</h2>
-    ${ai.configured === null ? '<p>בודק אם השרת זמין…</p>'
+    ${ai.verified && ai.mine ? `<p><span class="badge ok">מחובר עם המפתח שלך</span> · Groq</p><p>לומי, התמלול וזיהוי הטקסט עובדים על החשבון החינמי שלך ב-Groq. המפתח שמור רק בטלפון הזה.</p>${btn('ניתוק מהמכשיר הזה', 'ai-forget', '', 'danger')}`
+      : ai.configured === null ? '<p>בודק אם השרת זמין…</p>'
       : !ai.configured ? `<p><span class="badge">לא מוגדר</span></p><p>השרת של האפליקציה עדיין לא הוגדר עם ספק AI, ולכן לומי פועל במצב מקומי. ${ai.reason ? esc(ai.reason) : ''}</p><p class="hint">להפעלה: ב-Vercel מגדירים את משתני הסביבה GEMINI_API_KEY (או ANTHROPIC_API_KEY) ו-LUMI_ACCESS_CODE - קוד גישה פרטי שמונע שימוש של אחרים במפתח. המפתח נשמר רק בשרת.</p>`
       : ai.verified ? `<p><span class="badge ok">מחובר ומאומת</span>${ai.provider ? ' · ' + esc(ai.provider) : ''}</p>${/←/.test(ai.provider || '') ? '<p class="hint">אם הספק הראשון עמוס או נכשל, לומי עובר אוטומטית לבא בתור. בכל תשובה כתוב איזה ספק ענה.</p>' : ''}<p>שאלות נשלחות לשרת יחד עם קטעים רלוונטיים מהסיכומים שלך בלבד. שום דבר לא נשמר בשרת.</p>${btn('ניתוק מהמכשיר הזה', 'ai-forget', '', 'danger')}`
       : `<p><span class="badge">דרוש קוד גישה</span>${ai.provider ? ' · ' + esc(ai.provider) : ''}</p><form id="ai-form"><label for="ai-code">קוד הגישה של לומי</label><input id="ai-code" name="code" type="password" autocomplete="current-password" maxlength="200" required><p class="hint">הקוד נשמר רק בדפדפן הזה ואינו נכלל בגיבויים.</p><button class="primary">חיבור ובדיקה</button></form>`}
+    ${ai.verified ? '' : `<section class="own-key" aria-labelledby="own-h"><h3 id="own-h">${ai.configured ? 'אין לך קוד? ' : ''}חיבור חינמי עם חשבון משלך</h3>
+      <ol class="steps-mini">
+        <li>נרשמים ל-Groq בחינם (אפשר עם Google) ולוחצים <b>Create API Key</b>. ${`<a class="button" href="https://console.groq.com/keys" target="_blank" rel="noopener">פתיחת Groq</a>`}</li>
+        <li>מעתיקים את המפתח שנוצר. הוא מתחיל ב-gsk_.</li>
+        <li>חוזרים לכאן ולוחצים "הדבקה וחיבור".</li>
+      </ol>
+      <div class="actions">${btn('הדבקה וחיבור', 'user-key-paste', '', 'primary')}</div>
+      <label for="user-key">או מדביקים כאן ידנית</label><div class="row-input"><input id="user-key" type="password" autocomplete="off" spellcheck="false" dir="ltr" placeholder="gsk_..." maxlength="90">${btn('חיבור', 'user-key-connect', '', '', 'aria-label="חיבור עם המפתח שהודבק"')}</div>
+      <p class="hint">המפתח נשמר רק בטלפון הזה, לא בגיבויים ולא בשרת. השימוש נספר בחשבון ה-Groq שלך.</p></section>`}
   </section>
 
   <section class="card" aria-labelledby="int-h"><h2 id="int-h">חיבורים</h2>

@@ -209,6 +209,8 @@ async function callProvider(provider, env, req, json, fetchImpl, signal) {
   return { ok: true, text: (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim() };
 }
 
+export const USER_KEY = /^gsk_[A-Za-z0-9]{20,80}$/;
+
 export function createHandler({ env, fetchImpl, now = () => Date.now() }) {
   const configured = () => Boolean(providerOf(env) && env.LUMI_ACCESS_CODE);
   return {
@@ -216,7 +218,12 @@ export function createHandler({ env, fetchImpl, now = () => Date.now() }) {
       return json(200, { configured: configured(), provider: configured() ? providerOf(env) : null, providers: configured() ? providersOf(env).map(p => LABELS[p]) : [] });
     },
     async POST(request) {
-      if (!configured()) return json(503, { error: 'not_configured' });
+      // A user's own Groq key (from the app's settings) replaces the server keys for that request: no access code
+      // needed, and the usage counts on the user's own free quota. The key is used once and never stored.
+      const userKey = request.headers.get('x-user-key') || '';
+      if (userKey && !USER_KEY.test(userKey)) return json(400, { error: 'bad_user_key' });
+      const E = userKey ? { GROQ_API_KEY: userKey, LUMI_PROVIDER: 'groq', GROQ_MODEL: env.GROQ_MODEL } : env;
+      if (!userKey && !configured()) return json(503, { error: 'not_configured' });
       if (!/^application\/json\b/i.test(request.headers.get('content-type') || '')) return json(415, { error: 'unsupported_media_type' });
       const origin = request.headers.get('origin');
       if (!originOk(request)) return json(403, { error: 'forbidden_origin' });
@@ -227,8 +234,8 @@ export function createHandler({ env, fetchImpl, now = () => Date.now() }) {
       if (!validateBody(body)) return json(400, { error: 'invalid_request' });
       const ip = (request.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
       if (limited(ip, now())) return json(429, { error: 'rate_limited' });
-      if (!sameSecret(body.code, env.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
-      if (body.mode === 'ping' && !body.provider) return json(200, { ok: true });
+      if (!userKey && !sameSecret(body.code, env.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
+      if (body.mode === 'ping' && !body.provider && !userKey) return json(200, { ok: true });
 
       const req = buildRequest(body);
       // Gemini's strict JSON mode is much slower; short JSON answers are parsed from plain text instead.
@@ -237,13 +244,13 @@ export function createHandler({ env, fetchImpl, now = () => Date.now() }) {
       // Short requests give up early so the app can fall back to on-device help instead of waiting.
       const budget = body.mode === 'chat' || body.mode === 'ping' ? 35_000 : ['teach', 'questions'].includes(body.mode) ? 55_000 : 110_000;
       // Try each configured provider in turn; a busy, failing or slow provider hands over to the next one.
-      const list = providersOf(env).filter(p => !body.provider || p === body.provider);
+      const list = providersOf(E).filter(p => !body.provider || p === body.provider);
       // With a fallback configured, a hanging provider may use only part of the budget, so the next one still gets a turn.
       const attempt = async (provider, last = true) => {
         const controller = new AbortController();
         const left = budget - (Date.now() - started);
         const timer = setTimeout(() => controller.abort(), Math.max(10_000, last ? left : Math.min(left, budget * 0.55)));
-        try { return await callProvider(provider, env, req, wantsJSON, fetchImpl, controller.signal); }
+        try { return await callProvider(provider, E, req, wantsJSON, fetchImpl, controller.signal); }
         catch { return { ok: false, status: 504, detail: 'timeout' }; }
         finally { clearTimeout(timer); }
       };
@@ -255,6 +262,7 @@ export function createHandler({ env, fetchImpl, now = () => Date.now() }) {
           if (r.ok && r.text) break;
           if (r.status === 400 || r.status === 401 || r.status === 403) continue;
         }
+        if (userKey && r && (r.status === 401 || r.status === 403)) return json(401, { error: 'bad_user_key' });
         if (!r || !r.ok) return json(r?.status === 504 ? 504 : 502, { error: r?.status === 504 ? 'provider_unreachable' : r?.status === 429 || r?.status === 503 ? 'provider_busy' : 'provider_error', upstream: r?.status, detail: r?.detail || '' });
         // House style: a regular hyphen, never an en or em dash; no Markdown bold in chat bubbles.
         const tidy = t => { t = t.replace(/[\u2013\u2014]/g, '-'); return body.mode === 'chat' ? t.replace(/\*\*([^*\n]+)\*\*/g, '$1') : t; };

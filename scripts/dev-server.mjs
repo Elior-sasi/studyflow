@@ -22,6 +22,10 @@ const ALLOWED = new Set(['/index.html', '/app.mjs', '/model.mjs', '/content.mjs'
 
 const fakeProvider = async (url, init) => {
   const body = JSON.parse(init.body);
+  const openai = /groq|openrouter/.test(url);
+  // A user's own key in tests: "gsk_" followed by "bad..." is rejected like a revoked key.
+  if (openai && /Bearer gsk_bad/.test(init.headers.authorization || '')) return new Response('{"error":{"message":"invalid api key"}}', { status: 401 });
+  if (openai) body.system = body.messages.find(m => m.role === 'system')?.content || '';
   const user = body.messages.at(-1).content;
   let text;
   if (/"slides"/.test(body.system)) text = '{"slides":[{"title":"פתיחה (בדיקה)","bullets":["נקודה ראשונה","נקודה שנייה"],"notes":"הערה"},{"title":"סיכום","bullets":["סוף"]}]}';
@@ -31,7 +35,7 @@ const fakeProvider = async (url, init) => {
   else if (/<summary>/.test(user)) text = user.replace(/[\s\S]*<summary>\n|\n<\/summary>[\s\S]*/g, '').replace('מתקרבים', 'מתקרבים בקירוב') + '\n- נוסף סיכום קצר (תשובת בדיקה)';
   else if (/<source/.test(user)) text = '{"questions":[{"prompt":"מה מגדיר התפלגות נורמלית? (שאלת בדיקה)","answer":"ממוצע וסטיית תקן","source":1}]}';
   else text = /<source id="1"/.test(body.system) ? 'לפי הסיכום שלך, משפט הגבול המרכזי עוסק בממוצעים של מדגמים [1]. (תשובת בדיקה מספק מדומה)' : 'לא מצאתי את זה בסיכומים שלך. (תשובת בדיקה מספק מדומה)';
-  return new Response(JSON.stringify({ content: [{ type: 'text', text }] }), { status: 200 });
+  return new Response(JSON.stringify(openai ? { choices: [{ message: { content: text } }] } : { content: [{ type: 'text', text }] }), { status: 200 });
 };
 // Mock Moodle (with --mock-ai): password "right", one course, one assignment.
 const fakeMoodle = async (url, init) => {
