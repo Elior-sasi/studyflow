@@ -10,7 +10,7 @@ await mkdir(join(out, 'vendor', 'ondevice'), { recursive: true });
 for (const f of FILES) await cp(join(root, f), join(out, f));
 for (const f of ['vendor/pptxgen.bundle.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/pdfjs/LICENSE', 'vendor/ondevice/transformers.min.js', 'vendor/ondevice/ort-wasm-simd-threaded.asyncify.mjs', 'vendor/ondevice/ort-wasm-simd-threaded.asyncify.wasm', 'vendor/ondevice/LICENSE-transformers', 'vendor/ondevice/NOTICE.txt']) await cp(join(root, f), join(out, f));
 // The site's security policy comes from Vercel headers; in the app the same policy is a meta tag, plus the live API.
-const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://studyflow-elior-sasi.vercel.app https://www.googleapis.com https://huggingface.co https://*.huggingface.co https://*.hf.co; font-src 'self'; object-src 'none'; base-uri 'none'";
+const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://studyflow-elior-sasi.vercel.app https://www.googleapis.com https://huggingface.co https://*.huggingface.co https://*.hf.co; font-src 'self'; object-src 'none'; base-uri 'none'";
 const html = (await readFile(join(out, 'index.html'), 'utf8')).replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${csp}">`);
 await writeFile(join(out, 'index.html'), html);
 console.log('www ready:', FILES.length + 4, 'files');
