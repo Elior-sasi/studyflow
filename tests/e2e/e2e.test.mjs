@@ -611,6 +611,27 @@ test('learning experience: level, path, challenge, games, concept map and focus'
   await axe('record with on-device option');
 });
 
+test('learning screens reflow at 320px with 40px text, and pass axe in the light theme', async () => {
+  await page.goto(BASE + '/#more'); await page.locator('main h1').waitFor();
+  const ids = await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('studyflow-v2')); return { c: d.courses[0].id, n: d.notes.find(n => n.courseId === d.courses[0].id)?.id }; });
+  await page.getByLabel('בהירה').check();
+  for (let i = 0; i < 14; i++) if (await page.getByRole('button', { name: 'הגדלת טקסט' }).isEnabled()) await page.getByRole('button', { name: 'הגדלת טקסט' }).click();
+  await page.setViewportSize({ width: 320, height: 700 });
+  const routes = ['home', 'path/' + ids.c, 'challenge/' + ids.c, 'games/' + ids.c, 'focus', 'progress', 'record/' + ids.c, ...(ids.n ? ['map/' + ids.n] : [])];
+  for (const r of routes) {
+    await go(r);
+    if (r.startsWith('games')) { if (await page.getByRole('button', { name: 'משחק אחר' }).count()) await page.getByRole('button', { name: 'משחק אחר' }).click(); if (await page.getByRole('button', { name: /התאמה/ }).count()) await page.getByRole('button', { name: /התאמה/ }).click(); }
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const culprits = overflow > 1 ? await page.evaluate(() => { const W = document.documentElement.clientWidth; return [...document.querySelectorAll('main *')].filter(e => { const b = e.getBoundingClientRect(); return b.width && (b.left < -1 || b.right > W + 1) && !e.closest('.sr-only, svg'); }).slice(0, 4).map(e => e.tagName + '.' + e.className + ':' + (e.textContent || '').trim().slice(0, 24)); }) : [];
+    assert.ok(overflow <= 1, `${r} overflows by ${overflow}px: ${culprits.join(' | ')}`);
+    await axe(r + ' light 40px');
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go('more');
+  for (let i = 0; i < 14; i++) if (await page.getByRole('button', { name: 'הקטנת טקסט' }).isEnabled()) await page.getByRole('button', { name: 'הקטנת טקסט' }).click();
+  await page.getByLabel('כהה').check();
+});
+
 test('a malformed link opens home, and the mascot has unique ids', async () => {
   await page.goto(BASE + '/#%E0%A4%A');
   await page.reload();

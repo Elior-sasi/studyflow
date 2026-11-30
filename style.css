@@ -383,7 +383,7 @@ button.big { min-height: 56px; font-size: 1.1rem; padding-inline: 1.4rem; }
 .file-pick .file-btn { flex: 0 1 auto; max-width: 100%; display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--glass-border); background: var(--glass); font-weight: 600; }
 .file-pick .file-name { color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
 .file-pick:focus-within .file-btn { outline: 3px solid var(--focus, var(--accent)); outline-offset: 2px; }
-fieldset.choice { border: 1px solid var(--glass-border); border-radius: 16px; padding: .5rem .9rem .3rem; margin: .8rem 0; }
+fieldset.choice { border: 1px solid var(--glass-border); border-radius: 16px; padding: .5rem .9rem .3rem; margin: .8rem 0; min-width: 0; overflow-wrap: break-word; }
 fieldset.choice legend { padding: 0 .3rem; font-weight: 600; }
 fieldset.choice .check { align-items: flex-start; padding: .45rem 0; }
 fieldset.choice .check input { margin-top: .25rem; }
@@ -396,7 +396,7 @@ fieldset.choice .check input { margin-top: .25rem; }
 .row-input input { flex: 1; min-width: 0; }
 
 /* ---------- Learning experience ---------- */
-.learn-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin: .8rem 0; }
+.learn-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(6.5rem, 100%), 1fr)); gap: .6rem; margin: .8rem 0; }
 .learn-tile { display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: .9rem .4rem; text-align: center; color: var(--text); text-decoration: none; min-height: 5.2rem; margin: 0; }
 .learn-tile .icon { width: 1.7rem; height: 1.7rem; color: var(--accent); }
 .learn-tile b { font-size: .95rem; line-height: 1.2; }
@@ -442,8 +442,9 @@ fieldset.choice .check input { margin-top: .25rem; }
 .bubble-say.ok { border-inline-start-color: var(--ok); }
 
 .game-pick { display: grid; gap: .7rem; }
-.game-tile { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: .8rem; text-align: start; align-items: center; color: var(--text); text-decoration: none; width: 100%; margin: 0; font: inherit; }
-.game-tile .icon { grid-row: 1 / span 2; width: 2.2rem; height: 2.2rem; color: var(--accent); }
+.game-tile { display: flex; flex-wrap: wrap; gap: .2rem .8rem; text-align: start; align-items: center; color: var(--text); text-decoration: none; width: 100%; margin: 0; font: inherit; }
+.game-tile .icon { flex: none; width: 2.2rem; height: 2.2rem; color: var(--accent); }
+.game-tile .gt { flex: 1 1 10rem; min-width: 0; display: flex; flex-direction: column; }
 .flip { perspective: 1200px; margin: 1rem 0; }
 .flip-inner { display: grid; }
 .flip-face { grid-area: 1 / 1; min-height: 12rem; margin: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; backface-visibility: hidden; }
@@ -499,3 +500,8 @@ html.reduce-motion .lumi-encourage { animation: none; }
 .lumi-star, .lumi-wow, .lumi-proud { animation: lumi-hop .6s ease 1; }
 html.reduce-motion .lumi-star, html.reduce-motion .lumi-wow, html.reduce-motion .lumi-proud { animation: none; }
 @media (prefers-reduced-motion: reduce) { .lumi-star, .lumi-wow, .lumi-proud { animation: none; } }
+
+.od-status { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; margin: .2rem 0 .6rem; }
+.od-status button { white-space: normal; text-align: start; }
+.od-status progress { flex: 1 1 8rem; }
+.check > span { min-width: 0; overflow-wrap: break-word; }

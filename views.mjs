@@ -609,9 +609,9 @@ export function gamesView(st, ui, courseId) {
   const back = c ? '#course/' + c.id : '#practice';
   if (!G || G.courseId !== (courseId || '')) return `${head('משחקי תרגול', { back, sub: c ? esc(c.name) : 'כל הקורסים' })}
     <div class="game-pick">
-      <button type="button" class="card game-tile" data-action="game-start" data-id="flip">${icon('cards')}<b>כרטיסיות</b><span class="muted small">רואים מושג, נזכרים בהסבר והופכים לבדוק</span></button>
-      <button type="button" class="card game-tile" data-action="game-start" data-id="match">${icon('link')}<b>התאמה</b><span class="muted small">מחברים כל מושג להסבר שלו</span></button>
-      <a class="card game-tile" href="#challenge/${esc(courseId || 'all')}">${icon('bolt')}<b>אתגר מהיר</b><span class="muted small">10 שאלות אמריקאיות, עם נקודות</span></a>
+      <button type="button" class="card game-tile" data-action="game-start" data-id="flip">${icon('cards')}<span class="gt"><b>כרטיסיות</b><span class="muted small">רואים מושג, נזכרים בהסבר והופכים לבדוק</span></span></button>
+      <button type="button" class="card game-tile" data-action="game-start" data-id="match">${icon('link')}<span class="gt"><b>התאמה</b><span class="muted small">מחברים כל מושג להסבר שלו</span></span></button>
+      <a class="card game-tile" href="#challenge/${esc(courseId || 'all')}">${icon('bolt')}<span class="gt"><b>אתגר מהיר</b><span class="muted small">10 שאלות אמריקאיות, עם נקודות</span></span></a>
     </div>`;
   if (!G.pairs.length) return `${head('משחקי תרגול', { back })}<section class="card"><div class="lumi-row">${lumi(64, 'wink')}<p>אין עדיין מספיק מושגים למשחק. מוסיפים מושגים למילון, שאלות חזרה, או הגדרות בסיכום בצורה "מושג: הסבר".</p></div></section>`;
   if (G.done) return `${head(G.kind === 'flip' ? 'כרטיסיות' : 'התאמה', { back })}<section class="card"><div class="lumi-row">${lumi(80, G.score === G.total ? 'star' : G.score >= G.total * 0.7 ? 'cheer' : 'encourage')}<div><h2>${G.score} מתוך ${G.total}</h2><p><b>+${G.points} נקודות</b></p></div></div>
