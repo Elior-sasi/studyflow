@@ -76,12 +76,14 @@ export function joinSeam(a, b) {
 
 /** A model can get stuck repeating one word; keep at most 3 repeats of the same word or 2-word phrase in a row. */
 export function collapseRepeats(text) {
-  const w = text.split(/\s+/).filter(Boolean), out = [];
-  for (const x of w) {
-    const n = out.length;
-    if (n >= 3 && out[n - 1] === x && out[n - 2] === x && out[n - 3] === x) continue;
-    if (n >= 6 && x === out[n - 2] && out[n - 1] === out[n - 3] && out[n - 2] === out[n - 4] && out[n - 3] === out[n - 5] && out[n - 4] === out[n - 6]) continue;
+  const out = [];
+  for (const x of text.split(/\s+/).filter(Boolean)) {
     out.push(x);
+    for (const L of [1, 2, 3]) {
+      if (out.length < 4 * L) continue;
+      const tail = out.slice(-4 * L), g = tail.slice(0, L).join(' ');
+      if ([1, 2, 3].every(k => tail.slice(k * L, k * L + L).join(' ') === g)) { out.splice(-L, L); break; }
+    }
   }
   return out.join(' ');
 }
