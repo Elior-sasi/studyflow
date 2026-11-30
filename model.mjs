@@ -6,8 +6,9 @@ export const VERSION = 3;
 export const COLORS = ['blue', 'purple', 'teal', 'amber', 'pink', 'green'];
 export const ICONS = ['chart', 'flask', 'brain', 'people', 'book', 'code', 'globe', 'calc'];
 export const TASK_KINDS = ['assignment', 'study', 'exam', 'break'];
+export const GAME_KINDS = ['challenge', 'flip', 'match'];
 export const NOTE_KINDS = ['summary', 'slides', 'podcast', 'import', 'lecture'];
-const LISTS = { courses: 100, notes: 1000, materials: 200, tasks: 2000, questions: 2000, sessions: 10000, reviews: 10000, glossary: 2000, reads: 40000 };
+const LISTS = { courses: 100, notes: 1000, materials: 200, tasks: 2000, questions: 2000, sessions: 10000, reviews: 10000, glossary: 2000, reads: 40000, games: 5000 };
 
 export const uid = () => crypto.randomUUID();
 
@@ -30,10 +31,10 @@ function addDays(date, n) {
 }
 
 export function defaultSettings() {
-  return { font: 17, contrast: false, minutes: 20, dailyGoal: 30, address: 'n', name: '', institution: '', speechRate: 1, theme: 'dark', motion: 'system', continuous: false, shabbat: false };
+  return { font: 17, contrast: false, minutes: 20, dailyGoal: 30, address: 'n', name: '', institution: '', speechRate: 1, theme: 'dark', motion: 'system', continuous: false, shabbat: false, fx: true };
 }
 export function emptyState() {
-  return { version: VERSION, courses: [], notes: [], materials: [], tasks: [], questions: [], sessions: [], reviews: [], glossary: [], reads: [], settings: defaultSettings() };
+  return { version: VERSION, courses: [], notes: [], materials: [], tasks: [], questions: [], sessions: [], reviews: [], glossary: [], reads: [], games: [], settings: defaultSettings() };
 }
 
 const fail = () => { throw Error('מבנה הנתונים אינו תקין. הנתונים הקיימים לא הוחלפו.'); };
@@ -59,6 +60,7 @@ export function validate(input) {
   if (d?.version === 2) d = upgradeV2(d);
   if (!d || d.version !== VERSION) fail();
   d.reads ??= [];
+  d.games ??= [];
   for (const [k, max] of Object.entries(LISTS)) if (!list(d, k, max)) fail();
   const ids = new Set();
   for (const k of Object.keys(LISTS)) for (const x of d[k]) {
@@ -97,9 +99,10 @@ export function validate(input) {
   if (!d.reviews.every(r => questions.has(r.questionId) && typeof r.correct === 'boolean' && validDate(r.date))) fail();
   const notes = new Map(d.notes.map(n => [n.id, n]));
   if (!d.reads.every(r => notes.get(r.noteId)?.courseId === r.courseId && str(r.card, 16) && /^[0-9a-f]{8}$/.test(r.card) && validDate(r.date))) fail();
+  if (!d.games.every(g => (g.courseId === '' || belongs(g)) && GAME_KINDS.includes(g.kind) && validDate(g.date) && Number.isInteger(g.score) && Number.isInteger(g.total) && num(g.total, 1, 100) && num(g.score, 0, g.total) && Number.isInteger(g.points) && num(g.points, 0, 5000))) fail();
 
   const s = { ...defaultSettings(), ...(d.settings || {}) };
-  if (!(num(s.font, 16, 40) && typeof s.contrast === 'boolean' && num(s.minutes, 5, 120) && num(s.dailyGoal, 5, 480) && ['m', 'f', 'n'].includes(s.address) && str(s.name, 150) && str(s.institution, 150) && num(s.speechRate, 0.5, 2) && ['dark', 'light'].includes(s.theme) && ['system', 'reduce'].includes(s.motion) && typeof s.continuous === 'boolean' && typeof s.shabbat === 'boolean')) fail();
+  if (!(num(s.font, 16, 40) && typeof s.contrast === 'boolean' && num(s.minutes, 5, 120) && num(s.dailyGoal, 5, 480) && ['m', 'f', 'n'].includes(s.address) && str(s.name, 150) && str(s.institution, 150) && num(s.speechRate, 0.5, 2) && ['dark', 'light'].includes(s.theme) && ['system', 'reduce'].includes(s.motion) && typeof s.continuous === 'boolean' && typeof s.shabbat === 'boolean' && typeof s.fx === 'boolean')) fail();
 
   // Copy only known fields. Unknown properties never reach application state.
   const keys = {
@@ -112,6 +115,7 @@ export function validate(input) {
     reviews: ['id', 'questionId', 'correct', 'date'],
     glossary: ['id', 'courseId', 'term', 'original', 'definition'],
     reads: ['id', 'noteId', 'courseId', 'card', 'date'],
+    games: ['id', 'courseId', 'kind', 'date', 'score', 'total', 'points'],
   };
   const out = { version: VERSION };
   for (const k of Object.keys(LISTS)) out[k] = d[k].map(x => {
@@ -147,7 +151,7 @@ export function migrate(old) {
 export function removeCourse(d, id) {
   const next = structuredClone(d);
   const qs = new Set(next.questions.filter(q => q.courseId === id).map(q => q.id));
-  for (const k of ['courses', 'notes', 'materials', 'tasks', 'questions', 'sessions', 'glossary', 'reads']) {
+  for (const k of ['courses', 'notes', 'materials', 'tasks', 'questions', 'sessions', 'glossary', 'reads', 'games']) {
     next[k] = next[k].filter(x => (k === 'courses' ? x.id !== id : x.courseId !== id));
   }
   next.reviews = next.reviews.filter(r => !qs.has(r.questionId));
@@ -523,4 +527,112 @@ export function dailyDigest(data, today, tomorrow) {
   if (planned.length) parts.push('מתוכנן להיום: ' + planned.slice(0, 3).join(', '));
   if (late) parts.push(late === 1 ? 'משימה אחת באיחור' : `${late} משימות באיחור`);
   return parts.length ? { title: 'StudyFlow - התוכנית להיום', body: parts.join(' · ').slice(0, 300) } : null;
+}
+
+// ---------- Points, levels and achievements (all derived from what the user actually did) ----------
+export const LEVELS = [
+  [0, 'מתחיל'], [100, 'סקרן'], [250, 'לומד'], [500, 'חוקר'], [900, 'מעמיק'], [1400, 'מומחה'], [2000, 'מאסטר'], [2800, 'גאון'],
+];
+/** Points: 2 per card read, 10 per correct answer (3 for trying), 1 per minute studied, 30 per recorded lecture, plus game points. */
+export function points(d) {
+  return d.reads.length * 2 + d.reviews.reduce((a, r) => a + (r.correct ? 10 : 3), 0) + Math.round(d.sessions.reduce((a, s) => a + s.minutes, 0))
+    + d.notes.filter(n => n.kind === 'lecture').length * 30 + d.games.reduce((a, g) => a + g.points, 0);
+}
+export function level(d) {
+  const p = points(d);
+  let i = 0;
+  while (i + 1 < LEVELS.length && p >= LEVELS[i + 1][0]) i++;
+  const extra = i === LEVELS.length - 1 ? Math.floor((p - LEVELS[i][0]) / 1000) : 0;
+  const from = LEVELS[i][0] + extra * 1000, to = i + 1 < LEVELS.length ? LEVELS[i + 1][0] : from + 1000;
+  return { points: p, n: i + 1 + extra, name: LEVELS[i][1] + (extra ? ' ' + (extra + 1) : ''), from, to, ratio: (p - from) / (to - from) };
+}
+export const ACHIEVEMENTS = [
+  { id: 'first-lesson', icon: 'book', name: 'שיעור ראשון', how: 'לקרוא את כל הכרטיסים של שיעור אחד' },
+  { id: 'streak-7', icon: 'flame', name: 'שבוע רצוף', how: 'ללמוד 7 ימים ברצף' },
+  { id: 'lecture', icon: 'mic', name: 'הרצאה מתומללת', how: 'לשמור תמלול של הרצאה' },
+  { id: 'q100', icon: 'brain', name: '100 תשובות', how: 'לענות על 100 שאלות בתרגול' },
+  { id: 'perfect', icon: 'trophy', name: 'אתגר מושלם', how: 'לענות נכון על כל השאלות באתגר (5 לפחות)' },
+  { id: 'focus', icon: 'timer', name: '5 שעות ריכוז', how: 'לצבור 5 שעות של זמן למידה' },
+  { id: 'ready', icon: 'target', name: 'מוכן למבחן', how: 'בקורס אחד: 90% מהחומר נקרא ו-80% מהשאלות נענו נכון' },
+];
+export function achievements(d, date = today()) {
+  const has = {
+    'first-lesson': d.notes.some(n => { const p = noteProgress(d, n); return p.total > 0 && p.read === p.total; }),
+    'streak-7': streak(d, date) >= 7,
+    lecture: d.notes.some(n => n.kind === 'lecture'),
+    q100: d.reviews.length >= 100,
+    perfect: d.games.some(g => g.kind === 'challenge' && g.total >= 5 && g.score === g.total),
+    focus: d.sessions.reduce((a, s) => a + s.minutes, 0) >= 300,
+    ready: d.courses.some(c => { const r = readiness(d, c.id, date); return r.coverage.total > 0 && r.coverage.ratio >= 0.9 && r.answers.total >= 5 && r.answers.mastered / r.answers.total >= 0.8; }),
+  };
+  return ACHIEVEMENTS.map(a => ({ ...a, earned: Boolean(has[a.id]) }));
+}
+
+// ---------- Learning path: lessons in order, with where the user stands ----------
+export function coursePath(d, courseId) {
+  const notes = d.notes.filter(n => n.courseId === courseId).sort((a, b) => a.position - b.position || a.updatedAt.localeCompare(b.updatedAt));
+  let next = false;
+  return notes.map(n => {
+    const p = noteProgress(d, n);
+    const state = p.total && p.read === p.total ? 'done' : !next ? (next = true, p.read ? 'current' : 'next') : 'later';
+    return { id: n.id, title: n.title, kind: n.kind, read: p.read, total: p.total, state };
+  });
+}
+
+// ---------- Quick challenge: multiple choice from the user's own material ----------
+/**
+ * Items come from the question bank (recorded as reviews), the glossary and definitions in the summaries.
+ * Wrong options are other answers from the same course (then from other courses). Items without 2 wrong options are skipped.
+ */
+export function challengeItems(d, courseId, cardQuestions = [], n = 10, rnd = Math.random) {
+  const inCourse = x => !courseId || x.courseId === courseId;
+  const pool = [
+    ...d.questions.filter(inCourse).map(q => ({ prompt: q.prompt, answer: q.answer, questionId: q.id, courseId: q.courseId })),
+    ...d.glossary.filter(inCourse).map(g => ({ prompt: `מה הפירוש של "${g.term}"?`, answer: g.definition, courseId: g.courseId })),
+    ...cardQuestions.map(q => ({ prompt: q.prompt, answer: q.answer, courseId })),
+  ].filter(x => x.answer.length <= 220);
+  const seen = new Set(), items = pool.filter(x => { const k = x.prompt + '|' + x.answer; if (seen.has(k)) return false; seen.add(k); return true; });
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const others = [...new Set([...items.map(x => x.answer), ...d.questions.map(q => q.answer).filter(a => a.length <= 220)])];
+  const out = [];
+  for (const it of shuffle([...items])) {
+    const wrong = shuffle(others.filter(a => a !== it.answer && a.trim() !== it.answer.trim())).slice(0, 3);
+    if (wrong.length < 2) continue;
+    out.push({ ...it, options: shuffle([it.answer, ...wrong]) });
+    if (out.length >= n) break;
+  }
+  return out;
+}
+/** 10 points per correct answer, +5 from the third correct in a row. */
+export function challengePoints(answers) {
+  let run = 0, pts = 0;
+  for (const ok of answers) { if (ok) { run++; pts += 10 + (run >= 3 ? 5 : 0); } else run = 0; }
+  return pts;
+}
+
+// ---------- Concept map: lesson cards and the terms inside them, with mastery ----------
+export function conceptMap(d, noteId) {
+  const n = d.notes.find(x => x.id === noteId);
+  if (!n) return null;
+  const cards = noteCards(n), read = readSet(d, noteId);
+  const last = new Map();
+  for (const r of d.reviews) last.set(r.questionId, r.correct);
+  const qs = d.questions.filter(q => q.courseId === n.courseId);
+  const termState = term => {
+    const t = term.toLowerCase(), related = qs.filter(q => (q.prompt + ' ' + q.answer).toLowerCase().includes(t));
+    if (related.some(q => last.get(q.id) === true)) return 'known';
+    if (related.some(q => last.get(q.id) === false)) return 'weak';
+    return '';
+  };
+  return {
+    title: n.title,
+    cards: cards.map(c => {
+      const terms = new Set();
+      for (const m of c.body.matchAll(/\*\*([^*\n]{2,40})\*\*/g)) terms.add(m[1].trim());
+      for (const line of c.body.split('\n')) { const m = /^\s*(?:[-•*]\s*)?([^:.?!\n]{2,30}?)\s*(?::|\s[-–]\s)\s*\S/.exec(line.replace(/\*\*/g, '')); if (m && m[1].split(' ').length <= 4) terms.add(m[1].trim()); }
+      for (const g of d.glossary.filter(g => g.courseId === n.courseId)) if (c.body.includes(g.term)) terms.add(g.term);
+      const seen = read.has(c.id);
+      return { id: c.id, index: c.index, title: c.title || n.title, seen, terms: [...terms].slice(0, 6).map(t => ({ term: t, state: termState(t) || (seen ? 'seen' : 'new') })) };
+    }),
+  };
 }

@@ -541,6 +541,76 @@ test('download page: version, accessible, and the app does not take it over', as
   await page.locator('main h1').waitFor();
 });
 
+test('learning experience: level, path, challenge, games, concept map and focus', async () => {
+  await page.goto(BASE + '/#home'); await page.locator('main h1').waitFor();
+  const ids = await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('studyflow-v2')); return { c: d.courses[0].id, n: d.notes.find(n => n.courseId === d.courses[0].id)?.id }; });
+  // Enough terms for a full challenge and for the games.
+  await page.evaluate(cid => {
+    const d = JSON.parse(localStorage.getItem('studyflow-v2'));
+    const add = [['ממוצע', 'סכום הערכים חלקי מספרם'], ['חציון', 'הערך האמצעי בסדרה ממוינת'], ['שונות', 'ממוצע ריבועי הסטיות מהממוצע'], ['שכיח', 'הערך שמופיע הכי הרבה פעמים']];
+    add.forEach(([term, definition], i) => d.glossary.push({ id: 'g-e2e-' + i, courseId: cid, term, original: '', definition }));
+    localStorage.setItem('studyflow-v2', JSON.stringify(d));
+  }, ids.c);
+  await page.reload(); await page.locator('main h1').waitFor();
+  await page.locator('.level-mini').waitFor();
+  assert.match(await page.locator('.level-mini').innerText(), /רמה \d/);
+  await axe('home with level');
+  await go('path/' + ids.c);
+  await page.locator('.path .step').first().waitFor();
+  await axe('path');
+  await go('challenge/' + ids.c);
+  await page.locator('#ch-q').waitFor();
+  await axe('challenge question');
+  let guard = 0;
+  while (guard++ < 12 && await page.locator('#ch-q').count()) {
+    await page.locator('.opt').first().click();
+    await page.locator('[data-action="challenge-next"]').click();
+  }
+  await page.locator('#ch-end-h').waitFor();
+  assert.match(await main().innerText(), /נקודות/);
+  await axe('challenge summary');
+  await go('games/' + ids.c);
+  await page.getByRole('button', { name: /כרטיסיות/ }).click();
+  await page.getByRole('button', { name: 'הפיכה' }).click();
+  await axe('flip card back');
+  for (let i = 0; i < 20 && await page.getByRole('button', { name: 'ידעתי' }).count(); i++) {
+    await page.getByRole('button', { name: 'ידעתי' }).click();
+    if (await page.getByRole('button', { name: 'הפיכה' }).count()) await page.getByRole('button', { name: 'הפיכה' }).click();
+  }
+  await page.getByRole('button', { name: 'משחק אחר' }).click();
+  await page.getByRole('button', { name: /התאמה/ }).click();
+  const pairs = await page.locator('[data-action="match-pick"][data-id^="L"]').count();
+  for (let k = 0; k < pairs; k++) {
+    const left = page.locator('[data-action="match-pick"][data-id^="L"]:not([aria-disabled])').first();
+    const i = (await left.getAttribute('data-id')).slice(1);
+    await left.click();
+    await page.locator(`[data-action="match-pick"][data-id="R${i}"]`).click();
+  }
+  await page.getByRole('button', { name: 'שוב' }).waitFor();
+  const games = await page.evaluate(() => JSON.parse(localStorage.getItem('studyflow-v2')).games.map(g => g.kind));
+  assert.deepEqual([...new Set(games)].sort(), ['challenge', 'flip', 'match']);
+  if (ids.n) { await go('map/' + ids.n); await page.locator('#map-list-h').waitFor(); await axe('concept map'); }
+  await go('focus');
+  await axe('focus setup');
+  await page.getByRole('button', { name: /מתחילים/ }).click();
+  await page.locator('#focus-time').waitFor();
+  assert.equal(await page.locator('#tabbar').isVisible(), false);
+  await axe('focus running');
+  await page.waitForTimeout(1500);
+  await page.locator('main').getByRole('button', { name: 'סיום ושמירה' }).click();
+  await go('progress');
+  await page.locator('#lvl-h').waitFor();
+  await axe('progress with achievements');
+  await page.getByRole('button', { name: 'סיום ההפסקה' }).click();
+  await go('record/' + ids.c);
+  await page.getByRole('radio', { name: /במכשיר, בלי אינטרנט/ }).check();
+  await page.getByRole('button', { name: /הורדת המודל/ }).waitFor();
+  await page.getByLabel(/הסכים/).check();
+  await page.getByRole('button', { name: 'התחלה' }).click();
+  assert.match(await page.locator('#toast').innerText(), /קודם מורידים את המודל/);
+  await axe('record with on-device option');
+});
+
 test('a malformed link opens home, and the mascot has unique ids', async () => {
   await page.goto(BASE + '/#%E0%A4%A');
   await page.reload();

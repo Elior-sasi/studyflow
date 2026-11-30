@@ -5,6 +5,7 @@ import { icon, lumi, ICON_LABELS, COLOR_LABELS } from './icons.mjs';
 import {
   COLORS, ICONS, today, weekDates, monthGrid, formatMinutes, noteCards, noteProgress, courseProgress, overallCoverage,
   streak, periodStats, recommend, dayItems, reviewQueue, reviewDue, weeklyReport, stats, upcomingExams, readiness,
+  level, achievements, coursePath, conceptMap,
 } from './model.mjs';
 
 // ---------- small helpers ----------
@@ -40,6 +41,12 @@ function coverageText(p) {
 }
 
 // ---------- Home ----------
+function heroMood(st) {
+  const h = new Date().getHours();
+  if (h >= 23 || h < 5) return 'sleepy';
+  if (stats(st).todayMinutes >= st.settings.dailyGoal && st.settings.dailyGoal > 0) return 'proud';
+  return 'happy';
+}
 export function home(st, ui) {
   const rec = recommend(st);
   const recCourse = rec && course(st, rec.courseId);
@@ -50,7 +57,7 @@ export function home(st, ui) {
   const active = st.courses.filter(c => !c.archived);
   const start = say(st, 'בוא נתחיל', 'בואי נתחיל', 'מתחילים');
   return `
-  <header class="hero-top">${lumi(130)}<div class="greet"><p class="brand">StudyFlow</p><h1 tabindex="-1">${greeting(st)}</h1><p>אני לומי. ${say(st, 'מוכן ללמוד היום?', 'מוכנה ללמוד היום?', 'מתחילים ללמוד היום?')}</p></div></header>
+  <header class="hero-top">${lumi(130, heroMood(st))}<div class="greet"><p class="brand">StudyFlow</p><h1 tabindex="-1">${greeting(st)}</h1><p>אני לומי. ${say(st, 'מוכן ללמוד היום?', 'מוכנה ללמוד היום?', 'מתחילים ללמוד היום?')}</p></div></header>
   <section class="card reco" aria-labelledby="reco-h">
     <h2 id="reco-h">המשימה המומלצת להיום</h2>
     ${rec ? `<div class="course-hero">${tile(recCourse, rec.type === 'review' ? 'repeat' : recCourse?.icon)}<div><p style="margin:0"><b style="font-size:1.15rem">${esc(recCourse?.name || rec.title)}</b></p><p class="muted" style="margin:0">${esc(rec.type === 'lesson' ? rec.title + ' · ' + rec.reason : rec.title + ' · ' + rec.reason)}</p></div></div>
@@ -58,6 +65,11 @@ export function home(st, ui) {
     : `<p>${st.courses.length ? 'אין כרגע משימה פתוחה, שיעור שלא נקרא או חזרה שהגיע מועדה.' : 'עוד אין נתונים. אחרי שמוסיפים קורס וסיכום, לומי ימליץ על הצעד הבא לפי החומר, המשימות והחזרות שלך.'}</p>
       <div class="actions">${st.courses.length ? btn(icon('plus') + ' משימה חדשה', 'edit-task', '', 'primary') + btn('הוספת סיכום', 'edit-note', '') : btn(icon('plus') + ' הוספת קורס ראשון', 'edit-course', '', 'primary')}</div>`}
   </section>
+  ${st.courses.length ? `${levelCard(st, { compact: true })}
+  <nav class="learn-row" aria-label="לומדים בדרך אחרת">
+    <a class="card learn-tile" href="#challenge/all">${icon('bolt')}<b>אתגר מהיר</b></a>
+    <a class="card learn-tile" href="#focus">${icon('focus')}<b>מצב ריכוז</b></a>
+    <a class="card learn-tile" href="#games/all">${icon('cards')}<b>משחקים</b></a></nav>` : ''}
   <h2 class="section-title">מה עוד חשוב היום?</h2>
   ${items.length || due.length ? `<ul class="rows">
     ${items.map(t => `<li>${taskRow(st, t)}</li>`).join('')}
@@ -88,7 +100,7 @@ export function lumiView(st, ui) {
     ? [['הסבר פשוט יותר', 'תסביר את זה שוב בפשטות, עם דוגמה'], ['דוגמה', 'תן דוגמה מתוך החומר שלי'], ['תרגול', 'שאל אותי שאלה אחת לבדיקת הבנה על הנושא האחרון']]
     : [['המשימות שלי', 'מה המשימות הקרובות שלי?'], ['ההתקדמות שלי', 'מה ההתקדמות שלי?'], ['איך לתרגל?', 'איך לתרגל?']];
   return `
-  <div class="page-head chat-head"><a class="button icon-btn ghost" href="#home" aria-label="חזרה לבית">${icon('back')}</a>${lumi(56)}<div style="flex:1"><h1 tabindex="-1" style="font-size:1.4rem;margin:0">לומי</h1><p class="muted" style="margin:0">${status}</p></div></div>
+  <div class="page-head chat-head"><a class="button icon-btn ghost" href="#home" aria-label="חזרה לבית">${icon('back')}</a>${lumi(56, ui.lumiBusy ? 'think' : 'happy')}<div style="flex:1"><h1 tabindex="-1" style="font-size:1.4rem;margin:0">לומי</h1><p class="muted" style="margin:0">${status}</p></div></div>
   ${ai.verified ? '' : `<div class="card honest"><p style="margin:0">${ai.configured ? 'השרת מוגדר עם מודל AI. כדי להשתמש בו יש להזין קוד גישה במסך "עוד".' : 'כרגע לומי עונה מתוך הנתונים השמורים במכשיר בלבד. לא מחובר מודל AI, ולכן אין הסברים חופשיים או ניתוח של החומר.'}</p>${ai.configured ? `<a class="button" href="#more" style="margin-top:.5rem">להזנת קוד גישה</a>` : ''}</div>`}
   ${ai.verified && st.courses.length ? `<label for="lumi-scope">לחפש תשובות בחומר של</label><select id="lumi-scope"><option value="">כל הקורסים</option>${st.courses.map(c => `<option value="${esc(c.id)}" ${ui.lumiScope === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : ''}
   <div class="chat" id="chat-log" role="log" aria-live="polite" aria-label="השיחה עם לומי" aria-busy="${ui.lumiBusy}">
@@ -143,6 +155,10 @@ export function courseDetail(st, ui, id) {
   <div class="actions">${btn(icon('timer') + ' התחלת זמן למידה', 'start-session', id, 'primary')}${btn(icon('edit') + ' עריכה', 'edit-course', id)}${btn(icon('archive') + (c.archived ? ' החזרה מארכיון' : ' העברה לארכיון'), 'archive-course', id)}${btn(icon('trash') + ' מחיקה', 'delete-course', id, 'danger')}</div></section>
 
   ${notes.length || st.questions.some(q => q.courseId === id) ? readinessCard(st, id) : ''}
+  ${notes.length || st.questions.some(q => q.courseId === id) || st.glossary.some(g => g.courseId === id) ? `<nav class="learn-row" aria-label="לומדים בדרך אחרת">
+    <a class="card learn-tile" href="#path/${esc(id)}">${icon('path')}<b>המסלול שלי</b></a>
+    <a class="card learn-tile" href="#challenge/${esc(id)}">${icon('bolt')}<b>אתגר מהיר</b></a>
+    <a class="card learn-tile" href="#games/${esc(id)}">${icon('cards')}<b>משחקי תרגול</b></a></nav>` : ''}
   <div class="page-head" style="margin-bottom:0"><h2 class="section-title">שיעורים וסיכומים</h2><div class="actions" style="margin:0">${btn(icon('plus') + ' סיכום', 'edit-note', id, '', 'aria-label="הוספת סיכום לקורס"')}${btn(icon('mic') + ' הקלטת הרצאה', 'go', '#record/' + id)}${btn(icon('download') + ' מ-Drive', 'drive-import', id, '', 'aria-label="ייבוא מ-Google Drive"')}</div></div>
   ${notes.length ? `<ul class="rows">${notes.map(n => { const np = noteProgress(st, n); return `<li><a class="row-link c-${esc(c.color)}" href="#lesson/${esc(n.id)}">${tile(c, 'doc')}<span class="grow"><span class="title">${esc(n.title)}</span><span class="sub">${np.total ? `${np.read} מתוך ${np.total} כרטיסים נקראו` : 'סיכום ריק'}</span>${np.total ? progressBar(np.ratio, 'התקדמות בשיעור ' + n.title) : ''}</span>${icon('chevron')}</a></li>`; }).join('')}</ul>` : `<div class="empty"><p>אין עדיין שיעורים. דרכים להתחיל:</p><ul style="text-align:start"><li><b>סיכום</b> - כותבים או מדביקים טקסט, מצלמים דפים, או מייבאים PDF, מצגת PowerPoint, TXT או Markdown.</li><li><b>הקלטת הרצאה</b> - מקליטים בכיתה, והתמלול הופך לשיעור.</li><li><b>מ-Drive</b> - מסמך או מצגת מ-Google Drive.</li><li>אחר כך, בתוך השיעור, <b>לומי</b> יכול ליצור ממנו סיכום מסודר, מצגת או פודקאסט.</li></ul></div>`}
 
@@ -194,7 +210,7 @@ export function lesson(st, ui, noteId) {
         ${btn(`${st.settings.speechRate}×`, 'speech-rate', '', '', `aria-label="מהירות הקראה ${st.settings.speechRate}. לחיצה משנה את המהירות"`)}
       </div>
       <label class="check"><input type="checkbox" id="continuous" ${st.settings.continuous ? 'checked' : ''}> האזנה רציפה - מעבר אוטומטי לכרטיס הבא (מתאים לנסיעה או לאימון)</label>
-      <div class="actions">${btn(icon('check') + (read.has(card.id) ? ' סימון כלא נקרא' : ' סימון כנקרא'), 'toggle-read', '', '')}${btn(icon('focus') + (ui.focus ? ' יציאה ממצב מיקוד' : ' מצב מיקוד'), 'focus-mode', '', '', `aria-pressed="${ui.focus}"`)}${btn(icon('mic') + (ui.voice.on ? ' הפסקת פקודות קוליות' : ' פקודות קוליות'), 'voice-toggle', '', ui.voice.on ? 'primary' : '', `aria-pressed="${ui.voice.on}"`)}</div>
+      <div class="actions">${btn(icon('check') + (read.has(card.id) ? ' סימון כלא נקרא' : ' סימון כנקרא'), 'toggle-read', '', '')}${btn(icon('focus') + (ui.focus ? ' יציאה ממצב מיקוד' : ' מצב מיקוד'), 'focus-mode', '', '', `aria-pressed="${ui.focus}"`)}<a class="button" href="#map/${esc(n.id)}">${icon('map')} מפת מושגים</a>${btn(icon('mic') + (ui.voice.on ? ' הפסקת פקודות קוליות' : ' פקודות קוליות'), 'voice-toggle', '', ui.voice.on ? 'primary' : '', `aria-pressed="${ui.voice.on}"`)}</div>
       ${ui.voice.on ? `<p class="small" role="status">מקשיב. אפשר לומר: "הבא", "הקודם", "הקרא", "עצור", "מהר יותר", "לאט יותר", "סמן כנקרא", "סיום". ${ui.voice.heard ? 'שמעתי: ' + esc(ui.voice.heard) : ''}</p>` : ui.voice.error ? `<p class="small error">${esc(ui.voice.error)}</p>` : ''}
     </section>`;
   } else if (tab === 'text') {
@@ -319,8 +335,8 @@ export function recordView(st, ui, courseId) {
   const R = ui.rec, mine = R.courseId === courseId;
   const segs = mine ? R.segments : [], ok = segs.filter(x => x.status === 'done').length, bad = segs.filter(x => x.status === 'error').length, wait = segs.filter(x => x.status !== 'done' && x.status !== 'error').length;
   const head = `<div class="page-head"><a class="button icon-btn ghost" href="#course/${esc(c.id)}" aria-label="חזרה לקורס">${icon('back')}</a><div style="flex:1"><h1 tabindex="-1" style="margin:0">הקלטת הרצאה</h1><p class="muted" style="margin:0">${esc(c.name)}</p></div></div>`;
-  const cloud = ui.media.transcribe && ui.media.recorder, phone = ui.media.live;
-  if (!cloud && !phone) return `${head}<section class="card"><p>${!ui.media.recorder ? 'הדפדפן הזה לא תומך בהקלטה ולא בזיהוי דיבור.' : ui.ai.verified ? 'התמלול לא מוגדר בשרת, וזיהוי הדיבור של הטלפון לא זמין בדפדפן הזה.' : 'התמלול בענן דורש את לומי AI (קוד גישה במסך "עוד"), וזיהוי הדיבור של הטלפון לא זמין בדפדפן הזה.'}</p></section>`;
+  const cloud = ui.media.transcribe && ui.media.recorder, phone = ui.media.live, OD = ui.media.ondevice || {}, device = ui.media.recorder && OD.support;
+  if (!cloud && !phone && !device) return `${head}<section class="card"><p>${!ui.media.recorder ? 'הדפדפן הזה לא תומך בהקלטה ולא בזיהוי דיבור.' : ui.ai.verified ? 'התמלול לא מוגדר בשרת, וזיהוי הדיבור של הטלפון לא זמין בדפדפן הזה.' : 'התמלול בענן דורש את לומי AI (קוד גישה במסך "עוד"), וזיהוי הדיבור של הטלפון לא זמין בדפדפן הזה.'}</p></section>`;
   if (mine && (R.state === 'recording' || R.state === 'finishing' || R.state === 'review')) {
     const live = segs.filter(x => x.text).map(x => x.text).join(' ');
     if (R.mode === 'live') {
@@ -337,6 +353,7 @@ export function recordView(st, ui, courseId) {
     <section class="card" aria-labelledby="rec-live-h"><h2 id="rec-live-h">התמלול עד עכשיו</h2><p class="rec-live">${esc(live.length > 1200 ? '…' + live.slice(-1200) : live) || '<span class="muted">מחכה לדיבור…</span>'}${R.state === 'recording' ? ` <span class="muted" id="rec-interim"></span>` : ''}</p></section>`;
     }
     return `${head}<section class="card rec-card" aria-labelledby="rec-h">
+      ${R.state === 'finishing' ? `<div class="lumi-row" style="margin:0">${lumi(56, 'think')}</div>` : ''}
       <h2 id="rec-h">${R.state === 'recording' ? '<span class="rec-dot" aria-hidden="true"></span>מקליט' : R.state === 'finishing' ? 'מסיים את התמלול…' : 'ההקלטה הסתיימה'}</h2>
       <p class="rec-time" role="timer" aria-live="off" id="rec-time">${clock(R.elapsed)}</p>
       <p>${esc(R.title)}</p>
@@ -348,11 +365,18 @@ export function recordView(st, ui, courseId) {
     ${live ? `<section class="card" aria-labelledby="rec-live-h"><h2 id="rec-live-h">התמלול עד עכשיו</h2><p class="rec-live">${esc(live.length > 1200 ? '…' + live.slice(-1200) : live)}</p></section>` : ''}`;
   }
   const def = 'הרצאה ' + new Date().toLocaleDateString('he-IL');
+  const pick = [R.mode, cloud ? 'cloud' : '', device && OD.state === 'ready' ? 'device' : '', phone ? 'live' : '', 'device'].find(m => m && ({ cloud, live: phone, device })[m]);
+  const mb = n => Math.round(n / 1e6);
+  const odStatus = OD.state === 'ready' ? `<span class="badge ok">המודל מותקן במכשיר</span> ${btn('מחיקת המודל', 'ondevice-remove', '', 'ghost small')}`
+    : OD.state === 'downloading' ? `<progress max="100" value="${OD.total ? Math.round(OD.loaded / OD.total * 100) : 0}" aria-label="הורדת המודל העברי"></progress><span class="small" role="status">מוריד את המודל: ${mb(OD.loaded)} מתוך ${OD.total ? mb(OD.total) : 165}MB. אפשר להמשיך להשתמש באפליקציה.</span>`
+    : `${btn(icon('download') + ' הורדת המודל (בערך 165MB)', 'ondevice-download')}${OD.error ? `<span class="small warn-text" role="alert">${esc(OD.error)}</span>` : '<span class="small muted">מומלץ להוריד ב-Wi-Fi. ההורדה חד פעמית.</span>'}`;
   return `${head}<section class="card" aria-labelledby="rec-setup-h"><h2 id="rec-setup-h">לפני שמתחילים</h2>
     <label for="rec-title">שם השיעור</label><input id="rec-title" maxlength="200" value="${esc(mine && R.title ? R.title : def)}">
     <fieldset class="choice"><legend>איך לתמלל</legend>
-      ${cloud ? `<label class="check"><input type="radio" name="rec-mode" value="cloud" ${R.mode !== 'live' || !phone ? 'checked' : ''}> <span><b>הקלטה ותמלול בענן</b><br><span class="muted small">תמלול מדויק ושלם יותר, דורש אינטרנט. כל 4 דקות הקטע נשלח לתמלול בעברית (ivrit.ai, ובגיבוי Groq), ומיד אחר כך נמחק.</span></span></label>` : ''}
-      ${phone ? `<label class="check"><input type="radio" name="rec-mode" value="live" ${R.mode === 'live' || !cloud ? 'checked' : ''}> <span><b>תמלול חי מהטלפון</b><br><span class="muted small">חינמי, בזיהוי הדיבור של הטלפון. בלי הקלטה, ולפעמים מפספס מילים כשיש שקט או רעש.${ui.native ? ' עובד גם בלי אינטרנט אם חבילת העברית מותקנת בטלפון.' : ''}</span></span></label>` : ''}
+      ${cloud ? `<label class="check"><input type="radio" name="rec-mode" value="cloud" ${pick === 'cloud' ? 'checked' : ''}> <span><b>הקלטה ותמלול בענן</b><br><span class="muted small">תמלול מדויק ושלם יותר, דורש אינטרנט. כל 4 דקות הקטע נשלח לתמלול בעברית (ivrit.ai, ובגיבוי Groq), ומיד אחר כך נמחק.</span></span></label>` : ''}
+      ${phone ? `<label class="check"><input type="radio" name="rec-mode" value="live" ${pick === 'live' ? 'checked' : ''}> <span><b>תמלול חי מהטלפון</b><br><span class="muted small">חינמי, בזיהוי הדיבור של הטלפון. בלי הקלטה, ולפעמים מפספס מילים כשיש שקט או רעש.${ui.native ? ' עובד גם בלי אינטרנט אם חבילת העברית מותקנת בטלפון.' : ''}</span></span></label>` : ''}
+      ${device ? `<label class="check"><input type="radio" name="rec-mode" value="device" ${pick === 'device' ? 'checked' : ''}> <span><b>הקלטה ותמלול במכשיר, בלי אינטרנט</b><br><span class="muted small">מודל עברי קטן (Ozen) שרץ בטלפון עצמו. ההקלטה לא יוצאת מהמכשיר. איטי יותר מהענן, ופחות מדויק ממנו.</span></span></label>
+      <div class="od-status">${odStatus}</div>` : ''}
     </fieldset>
     <label class="check"><input type="checkbox" id="rec-consent" ${mine && R.consent ? 'checked' : ''}> המרצה הסכים/ה להקלטה, או שהמוסד מתיר להקליט</label>
     <p class="hint">התמלול נשמר כשיעור בקורס, ומשם אפשר לבקש מלומי סיכום, שאלות או מצגת.</p>
@@ -380,6 +404,7 @@ export function progress(st, ui) {
     </div>
     ${ring(cov.ratio, cov.ratio === null ? 'כיסוי חומר: אין עדיין כרטיסי שיעור' : `כיסוי כולל של החומר: ${pct(cov.ratio)}, ${cov.read} מתוך ${cov.total} כרטיסים נקראו`)}
   </section>
+  ${levelCard(st)}
   ${cov.ratio === null ? '<p class="muted small">הכיסוי מחושב מכרטיסי שיעור שסומנו כנקראו. אחרי שמוסיפים סיכום וקוראים אותו, האחוז יופיע כאן.</p>' : ''}
   <section class="card" aria-labelledby="period-h"><h2 id="period-h">${periodName}</h2>
     <p>${formatMinutes(ps.minutes)} למידה מתועדת · ${ps.cardsRead} כרטיסים נקראו · ${ps.tasksDone} משימות הושלמו</p>
@@ -436,6 +461,7 @@ export function more(st, ui, env) {
     <div class="actions">${btn('A-', 'font-step', '-2', '', 'aria-label="הקטנת טקסט"')}${btn('A+', 'font-step', '2', '', 'aria-label="הגדלת טקסט"')}</div>
     <label class="check"><input type="checkbox" data-setting="contrast" ${s.contrast ? 'checked' : ''}> ניגודיות גבוהה</label>
     <label class="check"><input type="checkbox" data-setting="motion" ${s.motion === 'reduce' ? 'checked' : ''}> הפחתת תנועה ואנימציות</label>
+    <label class="check"><input type="checkbox" data-setting="fx" ${s.fx !== false ? 'checked' : ''}> צלילים ורטט (תשובה נכונה, סיום, צליל רקע בריכוז)</label>
     <p class="hint">האפליקציה תומכת גם בהגדלת טקסט וזום של המערכת, ב-VoiceOver ובניווט מקלדת.</p>
   </section>
 
@@ -517,4 +543,142 @@ export function printView(st, ui, noteId) {
   return `<div class="hide-print page-head"><a class="button icon-btn ghost" href="#lesson/${esc(n.id)}" aria-label="חזרה לשיעור">${icon('back')}</a><div style="flex:1"><h1 tabindex="-1">הדפסה / PDF</h1><p class="muted lead">${esc(n.title)} · ${cards.length} עמודים. בחלון ההדפסה בוחרים "שמירה כ-PDF".</p></div></div>
   <div class="actions hide-print">${btn(icon('doc') + ' הדפסה / שמירה כ-PDF', 'print', '', 'primary')}</div>
   <div class="print-deck">${cards.map((cd, i) => `<section class="print-slide" aria-label="עמוד ${i + 1}"><p class="print-meta">${esc(c?.name || '')} · ${esc(n.title)} · ${i + 1}/${cards.length}</p><h2>${esc(cd.title || n.title)}</h2>${formatBody(cd.body)}</section>`).join('')}</div>`;
+}
+
+// ---------- Learning experience: level, path, challenge, games, concept map, focus ----------
+export function levelCard(st, { compact = false } = {}) {
+  const L = level(st), got = achievements(st);
+  const bar = `<div class="lvl-bar"><progress max="100" value="${Math.round(L.ratio * 100)}" aria-label="התקדמות לרמה הבאה: ${L.points - L.from} מתוך ${L.to - L.from} נקודות"></progress></div>`;
+  if (compact) return `<a class="card level-mini" href="#progress" aria-label="רמה ${L.n}, ${esc(L.name)}. ${L.points} נקודות. ${got.filter(a => a.earned).length} הישגים. למסך ההתקדמות">${icon('trophy')}<span><b>רמה ${L.n} · ${esc(L.name)}</b><span class="muted small"> ${L.points} נקודות</span></span>${bar}</a>`;
+  return `<section class="card level-card" aria-labelledby="lvl-h">
+    <div class="lvl-head">${lumi(72, 'star')}<div><h2 id="lvl-h">רמה ${L.n} · ${esc(L.name)}</h2><p class="muted">${L.points} נקודות · עוד ${L.to - L.points} לרמה הבאה</p></div></div>
+    ${bar}
+    <h3 class="small">הישגים (${got.filter(a => a.earned).length} מתוך ${got.length})</h3>
+    <ul class="badges">${got.map(a => `<li class="${a.earned ? 'earned' : ''}">${icon(a.icon)}<b>${esc(a.name)}</b><span class="small">${a.earned ? 'הושג' : esc(a.how)}</span></li>`).join('')}</ul>
+    <p class="hint">נקודות: 2 לכל כרטיס שנקרא, 10 לכל תשובה נכונה (3 על ניסיון), נקודה לכל דקת למידה, 30 לכל הרצאה מתומללת, ונקודות ממשחקים ואתגרים.</p>
+  </section>`;
+}
+
+export function pathView(st, ui, courseId) {
+  const c = st.courses.find(x => x.id === courseId);
+  if (!c) return `${head('המסלול', { back: '#courses' })}<section class="card"><p>הקורס לא נמצא.</p></section>`;
+  const steps = coursePath(st, courseId);
+  const label = { done: 'הושלם', current: 'באמצע', next: 'הבא בתור', later: 'בהמשך' };
+  const ic = { done: 'check', current: 'play', next: 'play', later: 'book' };
+  return `${head('המסלול שלי', { back: '#course/' + c.id, sub: `${esc(c.name)} · ${steps.filter(x => x.state === 'done').length} מתוך ${steps.length} שיעורים` })}
+  ${steps.length && steps.every(x => x.state === 'done') ? `<div class="lumi-row">${lumi(80, 'proud')}<p><b>סיימת את כל השיעורים בקורס!</b> עכשיו זה הזמן לאתגר הקורס.</p></div>` : ''}
+  ${steps.length ? `<ol class="path">${steps.map((x, i) => `<li class="step ${x.state}"><a href="#lesson/${esc(x.id)}" aria-label="${esc(x.title)}: ${label[x.state]}${x.total ? `, ${x.read} מתוך ${x.total} כרטיסים` : ''}"><span class="dot">${icon(ic[x.state])}</span><span class="t">${esc(x.title)}</span><span class="small muted">${label[x.state]}</span></a>${x.total ? `<a class="map-link small" href="#map/${esc(x.id)}">${icon('map')} מפת מושגים</a>` : ''}</li>`).join('')}
+    <li class="step finale"><a href="#challenge/${esc(c.id)}" aria-label="אתגר הקורס: 10 שאלות מכל החומר"><span class="dot">${icon('trophy')}</span><span class="t">אתגר הקורס</span><span class="small muted">10 שאלות מכל החומר</span></a></li></ol>`
+    : `<section class="card"><p>אין עדיין שיעורים בקורס. מוסיפים סיכום או מקליטים הרצאה, והמסלול נבנה לבד.</p><div class="actions">${btn('לקורס', 'go', '#course/' + c.id, 'primary')}</div></section>`}`;
+}
+
+export function challengeView(st, ui) {
+  const C = ui.challenge;
+  const c = st.courses.find(x => x.id === C?.courseId);
+  const title = c ? 'אתגר מהיר · ' + esc(c.name) : 'אתגר מהיר';
+  if (!C || !C.items.length) return `${head(title, { back: c ? '#course/' + c.id : '#home' })}<section class="card"><div class="lumi-row">${lumi(64, 'wink')}<p>אין מספיק חומר לאתגר. צריך לפחות 3 שאלות עם תשובות שונות - מהמאגר, מהמילון, או מהגדרות בסיכומים ("מושג: הסבר").</p></div>
+    <div class="actions">${btn('הוספת שאלה', 'edit-question', C?.courseId || '', 'primary')}</div></section>`;
+  if (C.done) {
+    const ok = C.answers.filter(Boolean).length, L = level(st);
+    return `${head(title, { back: c ? '#course/' + c.id : '#home' })}
+    <section class="card challenge-end" aria-labelledby="ch-end-h"><div class="lumi-row">${lumi(88, ok === C.items.length ? 'star' : C.newBadges?.length ? 'wow' : ok >= C.items.length * 0.7 ? 'cheer' : 'encourage')}<div>
+      <h2 id="ch-end-h">${ok} מתוך ${C.items.length} נכונות</h2><p><b>+${C.points} נקודות</b> · רמה ${L.n} · ${esc(L.name)}</p>
+      <p>${ok === C.items.length ? 'מושלם! כל התשובות נכונות.' : ok >= C.items.length * 0.7 ? 'יפה מאוד. עוד קצת והחומר אצלך.' : 'התחלה טובה. כדאי לחזור על הכרטיסים ולנסות שוב.'}</p></div></div>
+      ${C.newBadges?.length ? `<p class="badge-new" role="status">${icon('trophy')} הישג חדש: ${C.newBadges.map(esc).join(', ')}</p>` : ''}
+      ${C.wrong?.length ? `<h3 class="small">כדאי לחזור על:</h3><ul>${C.wrong.map(w => `<li>${esc(w.prompt)} - <b>${esc(w.answer)}</b></li>`).join('')}</ul>` : ''}
+      <div class="actions">${btn(icon('repeat') + ' עוד אתגר', 'challenge-start', C.courseId, 'primary')}${c ? btn('למסלול', 'go', '#path/' + c.id) : ''}</div></section>`;
+  }
+  const it = C.items[C.i], answered = C.chosen !== null, right = answered && it.options[C.chosen] === it.answer;
+  const runs = C.answers.reduceRight((a, x) => (a.stop ? a : x ? { n: a.n + 1 } : { n: a.n, stop: true }), { n: 0 }).n;
+  return `${head(title, { back: c ? '#course/' + c.id : '#home', sub: `שאלה ${C.i + 1} מתוך ${C.items.length}${runs >= 2 ? ` · רצף ${runs}` : ''}` })}
+  <div class="lvl-bar"><progress max="${C.items.length}" value="${C.i + (answered ? 1 : 0)}" aria-label="התקדמות באתגר"></progress></div>
+  <section class="card" aria-labelledby="ch-q"><h2 id="ch-q" class="ch-q">${esc(it.prompt)}</h2>
+    <div class="options" role="group" aria-labelledby="ch-q">${it.options.map((o, i) => {
+      const isRight = o === it.answer, picked = C.chosen === i;
+      const state = !answered ? '' : isRight ? 'right' : picked ? 'wrong' : 'dim';
+      return `<button type="button" class="opt ${state}" data-action="challenge-pick" data-id="${i}" ${answered ? 'aria-disabled="true"' : ''}>${answered && isRight ? icon('check') : answered && picked ? icon('x') : ''}<span>${esc(o)}</span>${answered && isRight ? '<span class="sr-only"> - התשובה הנכונה</span>' : answered && picked ? '<span class="sr-only"> - הבחירה שלך, לא נכונה</span>' : ''}</button>`;
+    }).join('')}</div>
+  </section>
+  <div class="lumi-row" aria-live="polite">${lumi(96, !answered ? 'happy' : right ? 'cheer' : 'encourage')}${answered ? `<div class="card bubble-say ${right ? 'ok' : ''}"><b>${right ? C.praise : 'לא נורא.'}</b> ${right ? `+${C.lastPoints} נקודות` : `התשובה הנכונה: ${esc(it.answer)}`}</div>
+    <div class="actions" style="margin:0">${btn(C.i + 1 < C.items.length ? 'לשאלה הבאה' : 'לסיכום', 'challenge-next', '', 'primary')}</div>` : '<p class="muted">בוחרים תשובה.</p>'}</div>`;
+}
+
+export function gamesView(st, ui, courseId) {
+  const c = st.courses.find(x => x.id === courseId);
+  const G = ui.game;
+  const back = c ? '#course/' + c.id : '#practice';
+  if (!G || G.courseId !== (courseId || '')) return `${head('משחקי תרגול', { back, sub: c ? esc(c.name) : 'כל הקורסים' })}
+    <div class="game-pick">
+      <button type="button" class="card game-tile" data-action="game-start" data-id="flip">${icon('cards')}<b>כרטיסיות</b><span class="muted small">רואים מושג, נזכרים בהסבר והופכים לבדוק</span></button>
+      <button type="button" class="card game-tile" data-action="game-start" data-id="match">${icon('link')}<b>התאמה</b><span class="muted small">מחברים כל מושג להסבר שלו</span></button>
+      <a class="card game-tile" href="#challenge/${esc(courseId || 'all')}">${icon('bolt')}<b>אתגר מהיר</b><span class="muted small">10 שאלות אמריקאיות, עם נקודות</span></a>
+    </div>`;
+  if (!G.pairs.length) return `${head('משחקי תרגול', { back })}<section class="card"><div class="lumi-row">${lumi(64, 'wink')}<p>אין עדיין מספיק מושגים למשחק. מוסיפים מושגים למילון, שאלות חזרה, או הגדרות בסיכום בצורה "מושג: הסבר".</p></div></section>`;
+  if (G.done) return `${head(G.kind === 'flip' ? 'כרטיסיות' : 'התאמה', { back })}<section class="card"><div class="lumi-row">${lumi(80, G.score === G.total ? 'star' : G.score >= G.total * 0.7 ? 'cheer' : 'encourage')}<div><h2>${G.score} מתוך ${G.total}</h2><p><b>+${G.points} נקודות</b></p></div></div>
+    <div class="actions">${btn(icon('repeat') + ' שוב', 'game-start', G.kind, 'primary')}${btn('משחק אחר', 'game-menu')}</div></section>`;
+  if (G.kind === 'flip') {
+    const p = G.pairs[G.i];
+    return `${head('כרטיסיות', { back, sub: `${G.i + 1} מתוך ${G.pairs.length} · ידעת ${G.score}` })}
+    <div class="flip ${G.flipped ? 'flipped' : ''}"><div class="flip-inner">
+      <section class="card flip-face front" ${G.flipped ? 'aria-hidden="true"' : ''}><span class="muted small">מושג</span><h2>${esc(p.term)}</h2></section>
+      <section class="card flip-face back" ${G.flipped ? '' : 'aria-hidden="true"'}><span class="muted small">${esc(p.term)}</span><p class="big-text">${esc(p.def)}</p></section>
+    </div></div>
+    <div class="actions" aria-live="polite">${G.flipped ? btn(icon('check') + ' ידעתי', 'flip-answer', 'yes', 'primary') + btn('עוד לא', 'flip-answer', 'no') : btn(icon('repeat') + ' הפיכה', 'flip-turn', '', 'primary big')}</div>`;
+  }
+  return `${head('התאמה', { back, sub: `התאמתם ${G.matched.length} מתוך ${G.pairs.length}` })}
+  <p class="muted">בוחרים מושג, ואז את ההסבר שלו.</p>
+  <div class="match">
+    <div role="group" aria-label="מושגים">${G.left.map(i => { const done = G.matched.includes(i); return `<button type="button" class="opt ${done ? 'right' : ''}" data-action="match-pick" data-id="L${i}" aria-pressed="${G.sel === i}" ${done ? 'aria-disabled="true"' : ''}>${done ? icon('check') : ''}<span>${esc(G.pairs[i].term)}</span></button>`; }).join('')}</div>
+    <div role="group" aria-label="הסברים">${G.right.map(i => { const done = G.matched.includes(i); return `<button type="button" class="opt ${done ? 'right' : G.miss === i ? 'wrong' : ''}" data-action="match-pick" data-id="R${i}" ${done ? 'aria-disabled="true"' : ''}>${done ? icon('check') : ''}<span>${esc(G.pairs[i].def)}</span></button>`; }).join('')}</div>
+  </div>
+  <p aria-live="polite" class="muted">${esc(G.msg || '')}</p>`;
+}
+
+export function mapView(st, ui, noteId) {
+  const m = conceptMap(st, noteId);
+  if (!m) return `${head('מפת מושגים', { back: '#courses' })}<section class="card"><p>השיעור לא נמצא.</p></section>`;
+  const W = 400, H = 400, cx = 200, cy = 200, cards = m.cards.slice(0, 8), R = cards.length > 1 ? 118 : 0;
+  const color = { known: 'known', weak: 'weak', seen: 'seen', new: 'new' };
+  const nodes = [], lines = [];
+  cards.forEach((c, i) => {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / Math.max(1, cards.length), x = cx + R * Math.cos(a), y = cy + R * Math.sin(a);
+    lines.push(`<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>`);
+    c.terms.slice(0, 3).forEach((t, j) => {
+      const b = a + (j - (Math.min(3, c.terms.length) - 1) / 2) * 0.42, tx = cx + (R + 72) * Math.cos(b), ty = cy + (R + 72) * Math.sin(b);
+      lines.push(`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}"/>`);
+      nodes.push(`<g class="term ${color[t.state]}" transform="translate(${tx.toFixed(1)},${ty.toFixed(1)})"><rect x="-44" y="-14" width="88" height="28" rx="14"/><text dy="5">${esc(t.term.slice(0, 12))}${t.state === 'known' ? ' ✓' : t.state === 'new' ? ' ?' : ''}</text></g>`);
+    });
+    nodes.push(`<a href="#lesson/${esc(noteId)}/${c.index}" tabindex="-1"><g class="card-node ${c.seen ? 'seen' : 'new'}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})"><rect x="-58" y="-18" width="116" height="36" rx="18"/><text dy="5">${esc(c.title.slice(0, 15))}</text></g></a>`);
+  });
+  const label = { known: 'שולט (נענה נכון)', weak: 'צריך חיזוק (טעות אחרונה)', seen: 'נקרא', new: 'עוד לא נקרא' };
+  return `${head('מפת מושגים', { back: '#lesson/' + noteId, sub: esc(m.title) })}
+  <section class="card map-card"><svg class="cmap" viewBox="0 0 ${W} ${H}" aria-hidden="true" focusable="false">${lines.join('')}<g class="center" transform="translate(${cx},${cy})"><rect x="-74" y="-22" width="148" height="44" rx="22"/><text dy="6">${esc(m.title.slice(0, 18))}</text></g>${nodes.join('')}</svg>
+    <ul class="legend" aria-label="מקרא">${Object.entries(label).map(([k, v]) => `<li><span class="sw ${k}" aria-hidden="true"></span>${v}</li>`).join('')}</ul></section>
+  <section class="card" aria-labelledby="map-list-h"><h2 id="map-list-h">המפה כרשימה</h2>
+    <ul class="map-list">${m.cards.map(c => `<li><a href="#lesson/${esc(noteId)}/${c.index}">${esc(c.title)}</a> <span class="small muted">(${c.seen ? 'נקרא' : 'עוד לא נקרא'})</span>${c.terms.length ? `<ul>${c.terms.map(t => `<li>${esc(t.term)} - <span class="small">${label[t.state]}</span></li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>
+    <p class="hint">המושגים נלקחים ממילים מודגשות, מהגדרות ("מושג: הסבר") ומהמילון. המצב שלהם מחושב מהקריאה ומהתשובות בתרגול.</p></section>`;
+}
+
+export function focusView(st, ui, session, elapsedSec) {
+  const active = st.courses.filter(c => !c.archived);
+  if (session) {
+    const left = Math.max(0, session.target - elapsedSec), r = 1 - left / session.target;
+    const len = 2 * Math.PI * 88;
+    return `${head('מצב ריכוז', { back: '#home', sub: esc(st.courses.find(c => c.id === session.courseId)?.name || '') })}
+    <section class="card focus-card"><div class="focus-lumi">${lumi(72, session.paused ? 'sleepy' : 'focus')}</div><div class="focus-ring" role="img" aria-label="נשארו ${Math.ceil(left / 60)} דקות"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88" fill="none" stroke="var(--track)" stroke-width="10"/><circle cx="100" cy="100" r="88" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${(len * (1 - r)).toFixed(1)}" transform="rotate(-90 100 100)"/></svg><div class="focus-time" id="focus-time" aria-hidden="true">${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</div></div>
+      ${soundPicker(ui)}
+      <div class="actions">${btn(session.paused ? 'המשך' : 'השהיה', 'pause-timer')}${btn('סיום ושמירה', 'finish-session', '', 'primary')}</div>
+      <p class="hint">המסך נשאר דלוק. הזמן נשמר רק כשלוחצים "סיום ושמירה".</p></section>`;
+  }
+  if (!active.length) return `${head('מצב ריכוז')}<section class="card"><p>קודם מוסיפים קורס.</p><div class="actions">${btn('הוספת קורס', 'edit-course', '', 'primary')}</div></section>`;
+  return `${head('מצב ריכוז', { sub: 'טיימר, צליל רקע ומסך שקט' })}
+  <section class="card"><label for="focus-course">קורס</label><select id="focus-course">${active.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
+    <fieldset class="choice"><legend>כמה זמן</legend>${[25, 45, 60, 90].map(m => `<label class="check"><input type="radio" name="focus-min" value="${m}" ${m === st.settings.minutes || (m === 25 && ![45, 60, 90].includes(st.settings.minutes)) ? 'checked' : ''}> ${m} דקות</label>`).join('')}</fieldset>
+    ${soundPicker(ui)}
+    <div class="actions">${btn(icon('focus') + ' מתחילים', 'focus-start', '', 'primary big')}</div></section>`;
+}
+function soundPicker(ui) {
+  const cur = ui.ambient || 'none';
+  return `<fieldset class="choice"><legend>${icon('volume')} צליל רקע</legend>${[['none', 'שקט'], ['rain', 'גשם'], ['brown', 'רעש עמוק'], ['white', 'רעש לבן']].map(([v, t]) => `<label class="check"><input type="radio" name="ambient" value="${v}" ${cur === v ? 'checked' : ''}> ${t}</label>`).join('')}
+    <label for="ambient-vol">עוצמה</label><input id="ambient-vol" type="range" min="0.05" max="1" step="0.05" value="${ui.ambientVol ?? 0.35}"></fieldset>`;
 }

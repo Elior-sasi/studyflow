@@ -8,6 +8,8 @@ import { pptxToMarkdown, pdfToMarkdown, imageToDataURL, pdfPageImages } from './
 import * as Local from './local.mjs';
 import { recorderSupport, startRecording, transcriptMarkdown, liveSupport, startLive } from './recorder.mjs';
 import * as C from './cloud.mjs';
+import { ondeviceSupport, modelState, downloadModel, removeModel, transcribeLocal } from './ondevice.mjs';
+import { fx, setFx, startAmbient, stopAmbient, setAmbientVolume } from './fx.mjs';
 
 // Handle a Google sign-in redirect before anything reads the URL hash.
 const oauthReturn = C.consumeOAuthReturn();
@@ -80,8 +82,9 @@ const ui = {
   speech: { noteId: null, playing: false, error: '' },
   voice: { on: false, heard: '', error: '' },
   rec: { state: 'idle', courseId: '', title: '', consent: false, segments: [], elapsed: 0, warning: '', ctl: null },
-  media: { transcribe: false, ocr: false, recorder: recorderSupport(), live: liveSupport() },
+  media: { transcribe: false, ocr: false, recorder: recorderSupport(), live: liveSupport(), ondevice: { support: ondeviceSupport(), state: 'missing', loaded: 0, total: 0, error: '' } },
   teach: { noteId: '', card: '', text: '', busy: false, feedback: null, forCard: '', error: '', via: '', dictating: false },
+  challenge: null, game: null, ambient: 'none', ambientVol: 0.35,
 };
 let session = null;
 let toastTimer = 0;
@@ -110,20 +113,21 @@ function applySettings() {
   root.style.setProperty('--font', s.font + 'px');
   root.dataset.theme = s.theme;
   root.classList.toggle('reduce-motion', s.motion === 'reduce');
+  setFx(s.fx !== false);
   document.body.classList.toggle('high-contrast', s.contrast);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', s.theme === 'light' ? '#eef1fb' : '#070b1a');
 }
 
 // ---------- Routing ----------
 const TABS = [['home', 'בית', 'home'], ['courses', 'קורסים', 'book'], ['plan', 'תוכנית', 'calendar'], ['progress', 'התקדמות', 'chart'], ['more', 'עוד', 'more']];
-const TAB_OF = { home: 'home', lumi: 'home', courses: 'courses', course: 'courses', lesson: 'courses', plan: 'plan', progress: 'progress', more: 'more', practice: 'more', print: 'courses', record: 'courses' };
+const TAB_OF = { home: 'home', lumi: 'home', courses: 'courses', course: 'courses', lesson: 'courses', plan: 'plan', progress: 'progress', more: 'more', practice: 'more', print: 'courses', record: 'courses', path: 'courses', map: 'courses', challenge: 'progress', games: 'progress', achievements: 'progress', focus: 'home' };
 function route() {
   let h = location.hash.slice(1);
   try { h = decodeURIComponent(h); } catch { h = ''; } // a malformed link opens the home screen instead of a blank page
   const [name, id = '', extra = ''] = h.split('/');
   return { name: TAB_OF[name] ? name : 'home', id, extra };
 }
-const TITLES = { home: 'בית', lumi: 'לומי', courses: 'הקורסים שלי', course: 'קורס', lesson: 'שיעור', plan: 'התוכנית שלי', progress: 'ההתקדמות שלי', more: 'עוד', practice: 'תרגול', print: 'הדפסה', record: 'הקלטת הרצאה' };
+const TITLES = { home: 'בית', lumi: 'לומי', courses: 'הקורסים שלי', course: 'קורס', lesson: 'שיעור', plan: 'התוכנית שלי', progress: 'ההתקדמות שלי', more: 'עוד', practice: 'תרגול', print: 'הדפסה', record: 'הקלטת הרצאה', path: 'המסלול שלי', map: 'מפת מושגים', challenge: 'אתגר מהיר', games: 'משחקי תרגול', achievements: 'רמות והישגים', focus: 'מצב ריכוז' };
 
 // Slide a finger along the tab bar and the pill follows it, like HomeOn.
 const navDrag = { on: false, moved: false, x0: 0 };
@@ -193,7 +197,13 @@ function render(focus = false) {
     home: () => V.home(state, ui), lumi: () => V.lumiView(state, ui), courses: () => V.courses(state, ui),
     course: () => V.courseDetail(state, ui, r.id), lesson: () => V.lesson(state, ui, r.id), record: () => V.recordView(state, { ...ui, native: isNative, media: { ...ui.media, transcribe: ui.media.transcribe && ui.ai.verified } }, r.id), plan: () => V.plan(state, ui),
     progress: () => V.progress(state, ui), print: () => V.printView(state, ui, r.id), more: () => V.more(state, ui, env), practice: () => V.practice(state, ui),
+    path: () => V.pathView(state, ui, r.id), map: () => V.mapView(state, ui, r.id), challenge: () => V.challengeView(state, ui),
+    games: () => V.gamesView(state, ui, r.id === 'all' ? '' : r.id), achievements: () => V.levelCard(state).replace('<section', '<h1 tabindex="-1" class="sr-only">רמות והישגים</h1><section'),
+    focus: () => V.focusView(state, ui, session && session.kind === 'study' && session.focus ? session : null, elapsed()),
   }[r.name];
+  if (r.name === 'challenge' && (!ui.challenge || ui.challenge.route !== r.id)) newChallenge(r.id);
+  if (r.name !== 'focus') stopAmbient();
+  document.body.classList.toggle('focus-screen', r.name === 'focus' && Boolean(session?.focus));
   $('main').innerHTML = view();
   renderTimer();
   if (focus) { window.scrollTo(0, 0); $('main').querySelector('h1')?.focus(); }
@@ -490,12 +500,61 @@ function updateTimer() {
   if (!session) return;
   const left = Math.max(0, session.target - elapsed()), el = $('timer-value');
   if (el) el.textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+  const big = $('focus-time');
+  if (big) {
+    big.textContent = el?.textContent || '';
+    const ring = big.previousElementSibling?.lastElementChild, len = 2 * Math.PI * 88;
+    if (ring) ring.setAttribute('stroke-dashoffset', (len * (left / session.target)).toFixed(1));
+    big.parentElement.setAttribute('aria-label', `נשארו ${Math.ceil(left / 60)} דקות`);
+  }
   if (left === 0 && !session.notified) {
     session.notified = true;
+    if (session.kind === 'study') fx.done();
     status(session.kind === 'break' ? 'ההפסקה הסתיימה. אפשר לחזור ללמוד.' : 'הזמן שתוכנן הסתיים. "סיום ושמירה" יתעד את הזמן.');
   }
 }
 setInterval(updateTimer, 1000);
+
+// ---------- Learning games ----------
+function courseCardQuestions(courseId) {
+  const out = [];
+  for (const n of state.notes.filter(x => !courseId || x.courseId === courseId)) out.push(...Local.localQuestions(M.noteCards(n), 12));
+  return out;
+}
+function termPairs(courseId) {
+  const inC = x => !courseId || x.courseId === courseId, seen = new Set(), out = [];
+  const add = (term, def) => { term = String(term).trim(); def = String(def).trim(); if (!term || !def || def.length > 160 || seen.has(term)) return; seen.add(term); out.push({ term, def }); };
+  state.glossary.filter(inC).forEach(g => add(g.term, g.definition));
+  courseCardQuestions(courseId).forEach(q => { const m = /^מה זה (.+)\?$/.exec(q.prompt); if (m) add(m[1], q.answer); });
+  state.questions.filter(inC).forEach(q => { if (q.prompt.length <= 60) add(q.prompt, q.answer); });
+  return out;
+}
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const PRAISE = ['נכון!', 'מצוין!', 'בדיוק!', 'יפה מאוד!', 'כל הכבוד!'];
+function newChallenge(routeId) {
+  const courseId = routeId === 'all' ? '' : routeId;
+  ui.challenge = { route: routeId, courseId, items: M.challengeItems(state, courseId, courseCardQuestions(courseId), 10), i: 0, chosen: null, answers: [], points: 0, lastPoints: 0, done: false, wrong: [], praise: '' };
+}
+function earnedNames() { return new Set(M.achievements(state).filter(a => a.earned).map(a => a.name)); }
+function saveGame(kind, courseId, score, total, points) {
+  const before = earnedNames(), lvl = M.level(state).n;
+  commit(d => { d.games.push({ id: M.uid(), courseId: courseId || '', kind, date: M.today(), score, total: Math.max(1, total), points }); }, { undo: false });
+  const fresh = [...earnedNames()].filter(x => !before.has(x)), L = M.level(state);
+  if (L.n > lvl) status(`עלית לרמה ${L.n}: ${L.name}!`);
+  return fresh;
+}
+function newGame(kind) {
+  const courseId = route().id === 'all' ? '' : route().id;
+  const pairs = shuffle(termPairs(courseId)).slice(0, kind === 'match' ? 6 : 12);
+  ui.game = { kind, courseId, pairs, i: 0, flipped: false, score: 0, total: pairs.length, done: false, points: 0, left: shuffle(pairs.map((_, i) => i)), right: shuffle(pairs.map((_, i) => i)), sel: null, matched: [], misses: 0, miss: null, msg: '' };
+}
+function endGame() {
+  const G = ui.game;
+  G.points = G.kind === 'flip' ? G.score * 3 : Math.max(0, G.pairs.length * 5 - G.misses * 2);
+  G.done = true;
+  saveGame(G.kind, G.courseId, G.score, G.total, G.points);
+  fx.done();
+}
 
 // ---------- Lumi client ----------
 const AI_ERRORS = { not_configured: 'השרת לא הוגדר עם ספק AI.', unauthorized: 'קוד הגישה שגוי.', rate_limited: 'יותר מדי בקשות. כדאי לנסות שוב בעוד כמה דקות.', provider_busy: 'שירות ה-AI עמוס כרגע. כדאי לנסות שוב.', provider_error: 'שירות ה-AI החזיר שגיאה.', provider_unreachable: 'לא ניתן להגיע לשירות ה-AI.', invalid_request: 'הבקשה לא תקינה (ייתכן שהטקסט ארוך מדי).', too_large: 'הטקסט ארוך מדי לשליחה.', bad_format: 'התשובה של ה-AI לא הייתה בפורמט הצפוי.', empty_response: 'התקבלה תשובה ריקה.', bad_user_key: 'מפתח ה-Groq לא תקין או בוטל.' };
@@ -583,6 +642,15 @@ let recTick = null;
 const SEG_MIN = 4;
 async function transcribeSegment(seg) {
   seg.status = 'sending'; renderRec();
+  if (ui.rec.mode === 'device') {
+    try {
+      seg.text = await transcribeLocal(seg.blob); seg.status = 'done'; seg.blob = null;
+      try { localStorage.setItem('studyflow-rec-draft', JSON.stringify({ courseId: ui.rec.courseId, title: ui.rec.title, segments: ui.rec.segments.map(x => ({ text: x.text || '' })) })); } catch {}
+    } catch (e) { seg.status = 'error'; seg.error = 'התמלול במכשיר נכשל: ' + e.message; }
+    if (ui.rec.state === 'finishing' && ui.rec.segments.every(x => x.status === 'done' || x.status === 'error')) ui.rec.state = 'review';
+    renderRec();
+    return;
+  }
   try {
     const c = state.courses.find(x => x.id === ui.rec.courseId);
     const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 70_000);
@@ -596,6 +664,7 @@ async function transcribeSegment(seg) {
   if (ui.rec.state === 'finishing' && ui.rec.segments.every(x => x.status === 'done' || x.status === 'error')) ui.rec.state = 'review';
   renderRec();
 }
+modelState().then(s => { if (ui.media.ondevice.state !== 'downloading') { ui.media.ondevice.state = s; renderRec(); } });
 const recQueue = [];
 let recBusy = false;
 async function pumpRec() {
@@ -805,9 +874,10 @@ const actions = {
     else location.hash = rec.courseId ? 'course/' + rec.courseId : 'plan';
   },
   'pause-timer': () => { if (!session) return; session.elapsed = elapsed(); session.started = Date.now(); session.paused = !session.paused; renderTimer(); },
-  'cancel-session': () => { if (confirm('לבטל את השעון בלי לתעד זמן?')) { session = null; renderTimer(); status('השעון בוטל.'); } },
+  'cancel-session': () => { if (confirm('לבטל את השעון בלי לתעד זמן?')) { if (session?.focus) { stopAmbient(); try { ui.wake?.release(); } catch {} } session = null; renderTimer(); status('השעון בוטל.'); } },
   'finish-session': () => {
     if (!session) return;
+    if (session.focus) { stopAmbient(); try { ui.wake?.release(); } catch {} ui.wake = null; }
     if (session.kind === 'study') {
       const mins = Math.min(elapsed(), session.target) / 60;
       if (mins < 0.01) throw Error('עוד לא עברה דקה של למידה לתיעוד.');
@@ -819,6 +889,55 @@ const actions = {
     render();
   },
   'lumi-chip': q => sendChat(q),
+  'challenge-start': id => { newChallenge(id || 'all'); ui.challenge.route = route().id; render(true); },
+  'challenge-pick': i => {
+    const C = ui.challenge; if (!C || C.done || C.chosen !== null) return;
+    const it = C.items[C.i]; C.chosen = +i;
+    const ok = it.options[C.chosen] === it.answer;
+    C.answers.push(ok);
+    const total = M.challengePoints(C.answers); C.lastPoints = total - C.points; C.points = total;
+    C.praise = PRAISE[Math.floor(Math.random() * PRAISE.length)];
+    if (!ok) C.wrong.push({ prompt: it.prompt, answer: it.answer });
+    if (it.questionId) commit(d => { d.reviews.push({ id: M.uid(), questionId: it.questionId, correct: ok, date: M.today() }); }, { undo: false });
+    ok ? fx.correct() : fx.wrong();
+    render();
+    document.querySelector('[data-action="challenge-next"]')?.focus();
+  },
+  'challenge-next': () => {
+    const C = ui.challenge; if (!C) return;
+    if (C.i + 1 < C.items.length) { C.i++; C.chosen = null; render(); document.getElementById('ch-q')?.focus(); return; }
+    C.done = true;
+    C.newBadges = saveGame('challenge', C.courseId, C.answers.filter(Boolean).length, C.items.length, C.points);
+    fx.done(); render(true);
+  },
+  'game-start': kind => { newGame(kind); render(true); },
+  'game-menu': () => { ui.game = null; render(true); },
+  'flip-turn': () => { const G = ui.game; if (!G) return; G.flipped = true; fx.flip(); render(); document.querySelector('[data-action="flip-answer"]')?.focus(); },
+  'flip-answer': v => {
+    const G = ui.game; if (!G) return;
+    if (v === 'yes') { G.score++; fx.correct(); }
+    if (G.i + 1 >= G.pairs.length) { endGame(); render(true); return; }
+    G.i++; G.flipped = false; render(); document.querySelector('[data-action="flip-turn"]')?.focus();
+  },
+  'match-pick': id => {
+    const G = ui.game; if (!G || G.done) return;
+    const side = id[0], i = +id.slice(1);
+    if (G.matched.includes(i)) return;
+    if (side === 'L') { G.sel = i; G.miss = null; G.msg = `נבחר: ${G.pairs[i].term}. עכשיו בוחרים הסבר.`; render(); return; }
+    if (G.sel === null) { G.msg = 'קודם בוחרים מושג מהעמודה הראשונה.'; render(); return; }
+    if (G.sel === i) { G.matched.push(i); G.score++; G.msg = `נכון! ${G.pairs[i].term} הותאם.`; G.sel = null; G.miss = null; fx.correct(); }
+    else { G.misses++; G.miss = i; G.msg = 'לא מתאים. נסו הסבר אחר.'; fx.wrong(); }
+    if (G.matched.length === G.pairs.length) { endGame(); render(true); return; }
+    render();
+  },
+  'focus-start': async () => {
+    const cid = $('focus-course')?.value, mins = +(document.querySelector('input[name="focus-min"]:checked')?.value || 25);
+    if (!startSession(cid, mins)) return;
+    session.focus = true;
+    if (ui.ambient !== 'none' && state.settings.fx) startAmbient(ui.ambient, ui.ambientVol);
+    try { ui.wake = await navigator.wakeLock?.request('screen'); } catch {}
+    render(true);
+  },
   'ai-forget': () => { try { localStorage.removeItem(AI_KEY); localStorage.removeItem(USER_KEY); } catch {} ui.ai.verified = false; ui.ai.mine = false; aiInit(); render(); status('לומי AI נותק במכשיר הזה.'); },
   'user-key-paste': async () => {
     let t = '';
@@ -906,6 +1025,7 @@ const actions = {
     const title = ($('rec-title')?.value || '').trim().slice(0, 200) || 'הרצאה';
     if (!$('rec-consent')?.checked) { status('צריך לאשר שיש הסכמה להקלטה.'); $('rec-consent')?.focus(); return; }
     const mode = document.querySelector('input[name=rec-mode]:checked')?.value || 'cloud';
+    if (mode === 'device' && ui.media.ondevice.state !== 'ready') { status('קודם מורידים את המודל העברי למכשיר (כפתור "הורדת המודל").'); document.querySelector('[data-action="ondevice-download"]')?.focus(); return; }
     if (mode === 'live') {
       ui.rec = { state: 'recording', mode, courseId, title, consent: true, segments: [], elapsed: 0, warning: '', ctl: null };
       const bin = t => Math.floor(t / (SEG_MIN * 60_000));
@@ -955,6 +1075,28 @@ const actions = {
     recTick = setInterval(() => { ui.rec.elapsed = ui.rec.ctl?.elapsed() || 0; const el = $('rec-time'); if (el) el.textContent = V.clock(ui.rec.elapsed); }, 1000);
   },
   'rec-stop': () => { ui.rec.ctl?.stop(); },
+  'ondevice-download': async () => {
+    const OD = ui.media.ondevice;
+    if (OD.state === 'downloading') return;
+    Object.assign(OD, { state: 'downloading', loaded: 0, total: 0, error: '' }); renderRec();
+    let last = 0;
+    try {
+      await downloadModel((a, b) => { OD.loaded = a; OD.total = b; if (Date.now() - last > 700) { last = Date.now(); renderRec(); } });
+      OD.state = 'ready';
+      status('המודל העברי הותקן. עכשיו אפשר לתמלל בלי אינטרנט.');
+    } catch (e) {
+      OD.state = 'missing';
+      OD.error = !navigator.onLine ? 'אין חיבור לאינטרנט. ההורדה צריכה אינטרנט פעם אחת.' : /quota|space|storage/i.test(e.message) ? 'אין מספיק מקום פנוי במכשיר.' : 'ההורדה נכשלה. אפשר לנסות שוב.';
+      status(OD.error);
+    }
+    renderRec();
+  },
+  'ondevice-remove': async () => {
+    if (!confirm('למחוק את המודל העברי מהמכשיר? (אפשר להוריד שוב בכל זמן)')) return;
+    await removeModel();
+    ui.media.ondevice.state = 'missing';
+    renderRec(); status('המודל נמחק מהמכשיר.');
+  },
   'rec-retry': () => { for (const s of ui.rec.segments) if (s.status === 'error' && s.blob) { s.status = 'waiting'; recQueue.push(s); } if (ui.rec.state === 'review') ui.rec.state = 'finishing'; pumpRec(); renderRec(); },
   'rec-save': () => {
     const R = ui.rec, text = transcriptMarkdown(R.segments, SEG_MIN);
@@ -1391,7 +1533,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') { e.preventDefault(); act(() => actions['card-next']()); }
   if (e.key === 'ArrowRight') { e.preventDefault(); act(() => actions['card-prev']()); }
 });
-const SETTING_TYPES = { font: Number, dailyGoal: Number, minutes: Number, speechRate: Number, contrast: 'bool', motion: 'motion', theme: String, address: String, name: 'text', institution: 'text' };
+const SETTING_TYPES = { font: Number, dailyGoal: Number, minutes: Number, speechRate: Number, contrast: 'bool', fx: 'bool', motion: 'motion', theme: String, address: String, name: 'text', institution: 'text' };
 document.addEventListener('change', async e => {
   const el = e.target;
   try {
@@ -1408,6 +1550,13 @@ document.addEventListener('change', async e => {
     if (el.id === 'teach-card') { ui.teach.card = el.value; ui.teach.feedback = null; ui.teach.error = ''; return; }
     if (el.id === 'continuous') { commit(d => { d.settings.continuous = el.checked; }, { undo: false }); status(el.checked ? 'האזנה רציפה פועלת.' : 'האזנה רציפה כבויה.'); return; }
     if (el.id === 'lumi-scope') { ui.lumiScope = el.value; return; }
+    if (el.name === 'ambient') {
+      ui.ambient = el.value;
+      if (el.value === 'none') stopAmbient();
+      else if (!state.settings.fx) status('צלילים כבויים בהגדרות (עוד > צלילים ורטט).');
+      else if (session?.focus) startAmbient(el.value, ui.ambientVol);
+      return;
+    }
     if (el.id === 'backup-file') await importBackup(el.files[0]);
     if (el.id === 'note-ocr') {
       const files = [...el.files].slice(0, 30);
@@ -1467,6 +1616,7 @@ document.addEventListener('change', async e => {
 });
 let diffTimer = 0;
 document.addEventListener('input', e => {
+  if (e.target.id === 'ambient-vol') { ui.ambientVol = +e.target.value; setAmbientVolume(ui.ambientVol); return; }
   if (e.target.id === 'search') {
     const pos = e.target.selectionStart;
     ui.search = e.target.value;
@@ -1510,7 +1660,11 @@ if (isNative) {
 }
 if (C.session() && !oauthReturn) syncNow({});
 setInterval(() => { if (document.visibilityState === 'visible') syncNow({}); }, 60_000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow({}); });
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible') return;
+  syncNow({});
+  if (session?.focus) { try { ui.wake = await navigator.wakeLock?.request('screen'); } catch {} }
+});
 window.addEventListener('online', () => syncNow({}));
 if ('serviceWorker' in navigator && !isNative) {
   navigator.serviceWorker.register('/sw.js').then(reg => {
