@@ -1,6 +1,6 @@
 // On-device Hebrew transcription (Ozen-v1, Apache-2.0) with transformers.js. Runs in a worker so the app stays responsive.
 import { pipeline, env } from './vendor/ondevice/transformers.min.js';
-import { joinSeam } from './ondevice.mjs';
+import { joinSeam, collapseRepeats } from './ondevice.mjs';
 
 const MODEL = 'itayinbar/Ozen-v1';
 env.allowLocalModels = false;
@@ -12,6 +12,9 @@ env.backends.onnx.wasm.wasmPaths = {
 env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
 
 let pipe = null, loading = null, device = '';
+// Ozen has its own 8,192-token Hebrew vocabulary and no Whisper special tokens. transformers.js would append
+// Whisper's "no timestamps" token (id 8191), which here is an ordinary word piece and ruins the output.
+function fix(p) { p.model.generation_config.no_timestamps_token_id = null; return p; }
 async function load(progress) {
   if (pipe) return pipe;
   if (loading) return loading;
@@ -22,10 +25,10 @@ async function load(progress) {
   const opts = { dtype: { encoder_model: 'fp16', decoder_model_merged: 'fp32' }, progress_callback: cb };
   loading = (async () => {
     if (self.navigator?.gpu) {
-      try { pipe = await pipeline('automatic-speech-recognition', MODEL, { ...opts, device: 'webgpu' }); device = 'webgpu'; return pipe; } catch {}
+      try { pipe = await pipeline('automatic-speech-recognition', MODEL, { ...opts, device: 'webgpu' }); device = 'webgpu'; return fix(pipe); } catch {}
     }
     pipe = await pipeline('automatic-speech-recognition', MODEL, { ...opts, device: 'wasm' }); device = 'wasm';
-    return pipe;
+    return fix(pipe);
   })();
   try { return await loading; } finally { loading = null; }
 }
@@ -40,7 +43,7 @@ async function run(audio, onPart) {
     let rms = 0; for (let i = 0; i < chunk.length; i += 8) rms += chunk[i] * chunk[i];
     if (Math.sqrt(rms / (chunk.length / 8)) < 0.004) continue; // silence: skip, so the model does not invent words
     const out = await p(chunk, { max_new_tokens: 220 });
-    const t = String(out?.text || '').trim();
+    const t = collapseRepeats(String(out?.text || '').trim());
     if (t) text = text ? joinSeam(text, t) : t;
     onPart?.(Math.min(1, (start + chunk.length) / audio.length));
     if (start + WIN >= audio.length) break;
