@@ -185,7 +185,7 @@ test('summary review: preview a diff and accept, with version history', async ()
 
 test('Lumi: honest local mode, then mocked server AI with access code and cited sources', async () => {
   await go('lumi');
-  assert.match(await main().innerText(), /AI זמין - נדרש קוד גישה/);
+  assert.match(await main().innerText(), /לומי בסיסי/);
   // Without AI, Lumi answers on the device from the summaries, with a source link.
   await page.getByLabel('הודעה ללומי').fill('מה זה שונות?');
   await page.getByRole('button', { name: 'שליחה' }).click();

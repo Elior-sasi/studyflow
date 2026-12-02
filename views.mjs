@@ -95,13 +95,13 @@ function courseRow(st, c) {
 // ---------- Lumi ----------
 export function lumiView(st, ui) {
   const ai = ui.ai;
-  const status = ai.verified ? `מחובר ל-AI${ai.provider ? ' (' + ai.provider + ')' : ''}` : ai.configured ? 'AI זמין - נדרש קוד גישה' : 'מצב מקומי, ללא AI';
+  const status = ai.verified ? 'לומי החכם' : ai.configured ? 'לומי בסיסי - התחברות נדרשת ללומי החכם' : 'לומי בסיסי, מהסיכומים במכשיר';
   const chips = ai.verified
     ? [['הסבר פשוט יותר', 'תסביר את זה שוב בפשטות, עם דוגמה'], ['דוגמה', 'תן דוגמה מתוך החומר שלי'], ['תרגול', 'שאל אותי שאלה אחת לבדיקת הבנה על הנושא האחרון']]
     : [['המשימות שלי', 'מה המשימות הקרובות שלי?'], ['ההתקדמות שלי', 'מה ההתקדמות שלי?'], ['איך לתרגל?', 'איך לתרגל?']];
   return `
   <div class="page-head chat-head"><a class="button icon-btn ghost" href="#home" aria-label="חזרה לבית">${icon('back')}</a>${lumi(56, ui.lumiBusy ? 'think' : 'happy')}<div style="flex:1"><h1 tabindex="-1" style="font-size:1.4rem;margin:0">לומי</h1><p class="muted" style="margin:0">${status}</p></div></div>
-  ${ai.verified ? '' : `<div class="card honest"><p style="margin:0">${ai.configured ? 'השרת מוגדר עם מודל AI. כדי להשתמש בו יש להזין קוד גישה במסך "עוד".' : 'כרגע לומי עונה מתוך הנתונים השמורים במכשיר בלבד. לא מחובר מודל AI, ולכן אין הסברים חופשיים או ניתוח של החומר.'}</p>${ai.configured ? `<a class="button" href="#more" style="margin-top:.5rem">להזנת קוד גישה</a>` : ''}</div>`}
+  ${ai.verified ? '' : `<div class="card honest"><p style="margin:0">כרגע לומי עונה מתוך הסיכומים השמורים במכשיר. ${ai.configured ? 'לומי החכם, שמסביר ומנתח את החומר, פעיל כשמחוברים לחשבון ויש אינטרנט.' : 'לומי החכם לא זמין כרגע.'}</p></div>`}
   ${ai.verified && st.courses.length ? `<label for="lumi-scope">לחפש תשובות בחומר של</label><select id="lumi-scope"><option value="">כל הקורסים</option>${st.courses.map(c => `<option value="${esc(c.id)}" ${ui.lumiScope === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : ''}
   <div class="chat" id="chat-log" role="log" aria-live="polite" aria-label="השיחה עם לומי" aria-busy="${ui.lumiBusy}">
     <div class="bubble bot"><span class="who">לומי</span><p>${ai.verified ? 'אפשר לשאול אותי על החומר שלך. אענה מתוך הסיכומים ואציין מאיזה כרטיס התשובה.' : 'במה אפשר לעזור היום?'}</p></div>
@@ -182,7 +182,7 @@ function toolsCard(n, ui) {
   const ai = ui.ai.verified;
   return `<section class="card" aria-labelledby="tools-h"><h2 id="tools-h">יצירה וייצוא מהשיעור</h2>
     <div class="actions">${ai ? btn('לומי: סיכום', 'ai-summary', n.id, 'primary') + btn('לומי: מצגת', 'ai-slides', n.id) + btn(icon('headphones') + ' לומי: פודקאסט', 'ai-podcast', n.id) : btn('מצגת מהסיכום', 'ai-slides', n.id)}${btn(icon('download') + ' PowerPoint', 'export-pptx', n.id)}${btn(icon('doc') + ' הדפסה / PDF', 'go', '#print/' + n.id)}${btn(icon('book') + ' שליחה ל-NotebookLM', 'send-notebooklm', n.id)}</div>
-    <p class="hint">"שליחה ל-NotebookLM" שומרת את השיעור כמסמך Google בתיקיית StudyFlow ב-Drive, ומשם מוסיפים אותו כמקור במחברת. ${ai ? 'כל יצירה של לומי נשמרת כשיעור חדש באותו קורס. המקור לא משתנה.' : '"מצגת מהסיכום" נבנית במכשיר לפי מבנה הסיכום, בלי AI. סיכום ופודקאסט דורשים את לומי AI (במסך "עוד").'}</p></section>`;
+    <p class="hint">"שליחה ל-NotebookLM" שומרת את השיעור כמסמך Google בתיקיית StudyFlow ב-Drive, ומשם מוסיפים אותו כמקור במחברת. ${ai ? 'כל יצירה של לומי נשמרת כשיעור חדש באותו קורס. המקור לא משתנה.' : '"מצגת מהסיכום" נבנית במכשיר לפי מבנה הסיכום, בלי AI. סיכום ופודקאסט דורשים את לומי החכם, שפעיל כשיש אינטרנט.'}</p></section>`;
 }
 
 export function lesson(st, ui, noteId) {
@@ -234,11 +234,11 @@ function teachCard(n, cards, idx, ui) {
   const list = (title, items, cls = '') => items.length ? `<h3 class="small" style="margin:.7rem 0 .2rem">${title}</h3><ul class="${cls}">${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
   return `<section class="card" aria-labelledby="teach-h"><h2 id="teach-h">למד את לומי</h2>
   <p class="muted small">מסבירים במילים שלך נושא מהשיעור, ולומי בודק מה כיסית, מה חסר ומה צריך לתקן - רק לפי הסיכום. ככה רואים אם באמת הבנת.</p>
-  ${!ui.ai.verified ? '<p class="hint">לומי AI לא מחובר, אז הבדיקה נעשית במכשיר: לפי מילות המפתח של הכרטיס.</p>' : ''}<label for="teach-card">הנושא</label><select id="teach-card">${cards.map((c, i) => `<option value="${esc(c.id)}" ${c.id === pick.id ? 'selected' : ''}>${i + 1}. ${esc(c.title || n.title)}</option>`).join('')}</select>
+  ${!ui.ai.verified ? '<p class="hint">לומי החכם לא זמין כרגע, אז הבדיקה נעשית במכשיר: לפי מילות המפתח של הכרטיס.</p>' : ''}<label for="teach-card">הנושא</label><select id="teach-card">${cards.map((c, i) => `<option value="${esc(c.id)}" ${c.id === pick.id ? 'selected' : ''}>${i + 1}. ${esc(c.title || n.title)}</option>`).join('')}</select>
   <label for="teach-text">ההסבר שלך</label><textarea id="teach-text" rows="5" maxlength="4000" aria-describedby="teach-hint">${esc(t.text)}</textarea>
   <p class="hint" id="teach-hint">לפחות משפט אחד. אפשר גם להכתיב בקול.</p>
   <div class="actions">${btn((t.busy ? 'לומי בודק…' : 'בדיקת ההסבר'), 'teach-check', n.id, 'primary', t.busy ? 'disabled' : '')}${btn(icon('mic') + (t.dictating ? ' עצירת הכתבה' : ' הכתבה'), 'teach-dictate', '', '', `aria-pressed="${Boolean(t.dictating)}"`)}${t.text || f ? btn('ניקוי', 'teach-clear') : ''}</div>
-  <div aria-live="polite">${t.error ? `<p class="error">${esc(t.error)}</p>` : ''}${f ? `<div class="teach-result">${list('מה כיסית נכון', f.covered)}${list('מה חסר', f.missing)}${list('מה צריך לתקן', f.wrong, 'warn-text')}${f.question ? `<h3 class="small" style="margin:.7rem 0 .2rem">שאלת המשך</h3><p>${esc(f.question)}</p>` : ''}${!f.missing.length && !f.wrong.length ? `<p><b>${f.local ? 'כיסית את כל חלקי הכרטיס.' : 'ההסבר מלא לפי הסיכום.'}</b></p>` : ''}<p class="muted small">${f.local ? `${t.aiError ? 'לומי AI לא ענה (' + esc(t.aiError) + '), אז ' : ''}נבדק במכשיר לפי מילות המפתח של הכרטיס "${esc(pick.title || n.title)}". בדיקה כזו מראה מה כוסה ומה חסר, אבל לא מזהה טעויות.` : `נבדק על ידי ${esc(t.via || 'לומי')} מול הכרטיס "${esc(pick.title || n.title)}".`}</p></div>` : ''}</div></section>`;
+  <div aria-live="polite">${t.error ? `<p class="error">${esc(t.error)}</p>` : ''}${f ? `<div class="teach-result">${list('מה כיסית נכון', f.covered)}${list('מה חסר', f.missing)}${list('מה צריך לתקן', f.wrong, 'warn-text')}${f.question ? `<h3 class="small" style="margin:.7rem 0 .2rem">שאלת המשך</h3><p>${esc(f.question)}</p>` : ''}${!f.missing.length && !f.wrong.length ? `<p><b>${f.local ? 'כיסית את כל חלקי הכרטיס.' : 'ההסבר מלא לפי הסיכום.'}</b></p>` : ''}<p class="muted small">${f.local ? `${t.aiError ? 'לומי החכם לא ענה (' + esc(t.aiError) + '), אז ' : ''}נבדק במכשיר לפי מילות המפתח של הכרטיס "${esc(pick.title || n.title)}". בדיקה כזו מראה מה כוסה ומה חסר, אבל לא מזהה טעויות.` : `נבדק על ידי ${esc(t.via || 'לומי')} מול הכרטיס "${esc(pick.title || n.title)}".`}</p></div>` : ''}</div></section>`;
 }
 export function quizCard(st, ui) {
   const q = ui.quiz && st.questions.find(x => x.id === ui.quiz.id);
@@ -336,7 +336,7 @@ export function recordView(st, ui, courseId) {
   const segs = mine ? R.segments : [], ok = segs.filter(x => x.status === 'done').length, bad = segs.filter(x => x.status === 'error').length, wait = segs.filter(x => x.status !== 'done' && x.status !== 'error').length;
   const head = `<div class="page-head"><a class="button icon-btn ghost" href="#course/${esc(c.id)}" aria-label="חזרה לקורס">${icon('back')}</a><div style="flex:1"><h1 tabindex="-1" style="margin:0">הקלטת הרצאה</h1><p class="muted" style="margin:0">${esc(c.name)}</p></div></div>`;
   const cloud = ui.media.transcribe && ui.media.recorder, phone = ui.media.live, OD = ui.media.ondevice || {}, device = ui.media.recorder && OD.support;
-  if (!cloud && !phone && !device) return `${head}<section class="card"><p>${!ui.media.recorder ? 'הדפדפן הזה לא תומך בהקלטה ולא בזיהוי דיבור.' : ui.ai.verified ? 'התמלול לא מוגדר בשרת, וזיהוי הדיבור של הטלפון לא זמין בדפדפן הזה.' : 'התמלול בענן דורש את לומי AI (קוד גישה במסך "עוד"), וזיהוי הדיבור של הטלפון לא זמין בדפדפן הזה.'}</p></section>`;
+  if (!cloud && !phone && !device) return `${head}<section class="card"><p>${!ui.media.recorder ? 'הדפדפן הזה לא תומך בהקלטה ולא בזיהוי דיבור.' : ui.ai.verified ? 'התמלול לא מוגדר בשרת, וזיהוי הדיבור של הטלפון לא זמין בדפדפן הזה.' : 'התמלול בענן צריך התחברות לחשבון וחיבור לאינטרנט, וזיהוי הדיבור של הטלפון לא זמין בדפדפן הזה.'}</p></section>`;
   if (mine && (R.state === 'recording' || R.state === 'finishing' || R.state === 'review')) {
     const live = segs.filter(x => x.text).map(x => x.text).join(' ');
     if (R.mode === 'live') {
@@ -501,7 +501,7 @@ export function more(st, ui, env) {
     <label for="backup-file">ייבוא גיבוי (מחליף את הנתונים אחרי בדיקה ואישור)</label><input id="backup-file" type="file" accept=".json,application/json">
     <div class="actions">${btn('ביטול השינוי האחרון', 'undo', '', '', env.canUndo ? '' : 'disabled')}${btn(icon('trash') + ' מחיקת כל הנתונים', 'delete-all', '', 'danger')}</div>
   </section>
-  <p class="muted small">StudyFlow 0.5 · בטא. ${ai.verified ? 'לומי AI מחובר דרך השרת.' : 'אין AI מחובר.'} ${env.account ? 'סנכרון ענן פעיל.' : 'בלי התחברות אין סנכרון ענן.'} קבצי PDF ותמונות נשמרים להורדה בלבד.</p>`;
+  <p class="muted small">StudyFlow · ${ai.verified ? 'לומי החכם פעיל.' : 'לומי בסיסי.'} ${env.account ? 'סנכרון ענן פעיל.' : 'בלי התחברות אין סנכרון ענן.'} קבצי PDF ותמונות נשמרים להורדה בלבד.</p>`;
 }
 
 // ---------- Editor bodies ----------

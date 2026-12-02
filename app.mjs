@@ -282,7 +282,7 @@ function editNote(courseId, id, prefill = null) {
     <label for="note-import">או ייבוא מקובץ: PDF, מצגת PowerPoint, TXT או Markdown</label><input id="note-import" type="file" accept=".pdf,.pptx,.txt,.md,application/pdf,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.presentationml.presentation">
     <p class="hint">ממצגת PowerPoint נלקחים הכותרות, הנקודות והערות המרצה - כל שקופית הופכת לכרטיס. מ-PDF נלקח הטקסט, וכותרות גדולות פותחות כרטיס.${canOCR() ? ' PDF סרוק עובר זיהוי טקסט.' : ''}</p>
     ${canOCR() ? `<label for="note-ocr">צילום דפים או תמונות (זיהוי טקסט)</label><input id="note-ocr" type="file" accept="image/*" multiple aria-describedby="ocr-hint">
-    <p class="hint" id="ocr-hint">אפשר לצלם דף, לוח או שקופית, או לבחור כמה תמונות. כל תמונה נשלחת לזיהוי טקסט והופכת לכרטיס. כדאי לעבור על הטקסט - זיהוי של כתב יד או נוסחאות לא תמיד מדויק.</p>` : '<p class="hint">זיהוי טקסט מתמונות ומ-PDF סרוק דורש את לומי AI (במסך "עוד").</p>'}
+    <p class="hint" id="ocr-hint">אפשר לצלם דף, לוח או שקופית, או לבחור כמה תמונות. כל תמונה נשלחת לזיהוי טקסט והופכת לכרטיס. כדאי לעבור על הטקסט - זיהוי של כתב יד או נוסחאות לא תמיד מדויק.</p>` : '<p class="hint">זיהוי טקסט מתמונות ומ-PDF סרוק נעשה בענן, וצריך חיבור לאינטרנט.</p>'}
     <input type="hidden" name="kind" id="f-kind-note" value="${esc(n?.kind || 'summary')}">`,
   f => {
     const v = { id: (existing && n.id) || M.uid(), courseId: f.get('courseId'), title: f.get('title').trim(), text: f.get('text').trim(), updatedAt: new Date().toISOString(), position: existing && n.text === f.get('text').trim() ? n.position : 0, kind: M.NOTE_KINDS.includes(f.get('kind')) ? f.get('kind') : 'summary' };
@@ -576,7 +576,7 @@ async function aiOrLocal(body, local) {
   catch (e) { return [local(), e.message]; }
 }
 async function callLumi(body, code = aiCode(), key = userKey()) {
-  if (!navigator.onLine) throw Error('אין חיבור לרשת. לומי AI זמין רק כשיש אינטרנט.');
+  if (!navigator.onLine) throw Error('אין חיבור לרשת. לומי החכם זמין רק כשיש אינטרנט.');
   const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), body.mode === 'chat' || body.mode === 'ping' ? 45_000 : FAST_MODES.includes(body.mode) ? 65_000 : 125_000);
   let r;
   try {
@@ -692,7 +692,7 @@ async function sendChat(text) {
   const localReply = (why = '') => {
     const found = retrieve(text, lumiDocs(), 4);
     const studyQ = found.length && !/משימ|הגשה|דחוף|התקדמ|יעד/.test(text);
-    return { mine: false, local: true, text: (why ? `לומי AI לא ענה (${why}), אז עניתי מהמכשיר.\n` : '') + (studyQ ? Local.localAnswer(found) : M.lumiReply(state, text)), sources: studyQ ? found.slice(0, 2) : undefined };
+    return { mine: false, local: true, text: (why ? `לומי החכם לא ענה (${why}), אז עניתי מהמכשיר.\n` : '') + (studyQ ? Local.localAnswer(found) : M.lumiReply(state, text)), sources: studyQ ? found.slice(0, 2) : undefined };
   };
   if (!ui.ai.verified) {
     ui.chat.push(localReply());
@@ -951,7 +951,7 @@ const actions = {
     try { ui.wake = await navigator.wakeLock?.request('screen'); } catch {}
     render(true);
   },
-  'ai-forget': () => { try { localStorage.removeItem(AI_KEY); localStorage.removeItem(USER_KEY); } catch {} ui.ai.verified = false; ui.ai.mine = false; aiInit(); render(); status('לומי AI נותק במכשיר הזה.'); },
+  'ai-forget': () => { try { localStorage.removeItem(AI_KEY); localStorage.removeItem(USER_KEY); } catch {} ui.ai.verified = false; ui.ai.mine = false; aiInit(); render(); status('לומי החכם נותק במכשיר הזה.'); },
 
   'ai-improve': async id => {
     const n = state.notes.find(x => x.id === id);
@@ -970,7 +970,7 @@ const actions = {
     status(ui.ai.verified ? 'לומי מנסח שאלות מהכרטיס…' : 'מחפש בכרטיס הגדרות ומושגים מודגשים…');
     const [j, err] = await aiOrLocal({ mode: 'questions', sources }, () => ({ questions: Local.localQuestions(near), local: true }));
     if (!j.questions.length) throw Error('לא נמצאו בכרטיס הגדרות או מושגים מודגשים ליצירת שאלות. אפשר להוסיף שאלה בעצמך.');
-    const note = j.local ? `<p class="hint">${err ? 'לומי AI לא ענה (' + esc(err) + '), אז השאלות נבנו במכשיר: ' : 'נבנו במכשיר, בלי AI: '}מהגדרות ("מושג: הסבר") וממילים מודגשות בכרטיס.</p>` : '';
+    const note = j.local ? `<p class="hint">${err ? 'לומי החכם לא ענה (' + esc(err) + '), אז השאלות נבנו במכשיר: ' : 'נבנו במכשיר, בלי AI: '}מהגדרות ("מושג: הסבר") וממילים מודגשות בכרטיס.</p>` : '';
     openEditor(j.local ? 'שאלות מהכרטיס' : 'שאלות שלומי הציע', `<p>אלה הצעות בלבד. מסמנים את השאלות שרוצים להוסיף למאגר, ואפשר לערוך אותן אחר כך.</p>${note}${j.questions.map((q, i) => `<div class="item"><label class="check"><input type="checkbox" name="pick" value="${i}" checked> ${esc(q.prompt)}</label><p class="muted">תשובה: ${esc(q.answer)}</p></div>`).join('')}`, f => {
       const picks = f.getAll('pick').map(Number);
       if (!picks.length) throw Error('לא נבחרו שאלות.');
@@ -1138,7 +1138,7 @@ const actions = {
     const v = { id: M.uid(), courseId: n.courseId, title: ('מצגת: ' + n.title).slice(0, 200), text: M.slidesToMarkdown(j.slides), updatedAt: new Date().toISOString(), position: 0, kind: 'slides' };
     commit(d => { d.notes.push(v); });
     location.hash = 'lesson/' + v.id;
-    status(`נוצרה מצגת של ${j.slides.length} שקופיות${j.local ? (err ? ' (לומי AI לא ענה, אז נבנתה במכשיר לפי מבנה הסיכום)' : ' לפי מבנה הסיכום') : ''}. אפשר לערוך אותה או לייצא ל-PowerPoint.`, { undo: true });
+    status(`נוצרה מצגת של ${j.slides.length} שקופיות${j.local ? (err ? ' (לומי החכם לא ענה, אז נבנתה במכשיר לפי מבנה הסיכום)' : ' לפי מבנה הסיכום') : ''}. אפשר לערוך אותה או לייצא ל-PowerPoint.`, { undo: true });
   },
   'send-notebooklm': async id => {
     const n = state.notes.find(x => x.id === id);
@@ -1521,7 +1521,7 @@ document.addEventListener('submit', e => {
       status('בודק את קוד הגישה…');
       await callLumi({ mode: 'ping' }, code);
       try { localStorage.setItem(AI_KEY, code); } catch {}
-      ui.ai.verified = true; render(); status('לומי AI מחובר ומאומת.');
+      ui.ai.verified = true; render(); status('לומי החכם מחובר.');
     });
   }
 });
@@ -1589,7 +1589,7 @@ document.addEventListener('change', async e => {
         try { r = await pdfToMarkdown(buf.slice(0)); }
         catch (e) {
           if (!e.scanned) throw e;
-          if (!canOCR()) throw Error('ה-PDF סרוק (תמונות של עמודים). כדי לזהות בו טקסט צריך את לומי AI - מזינים קוד גישה במסך "עוד".');
+          if (!canOCR()) throw Error('ה-PDF סרוק (תמונות של עמודים). כדי לזהות בו טקסט צריך חיבור לאינטרנט, ונסה שוב.');
           if (!confirm(`ה-PDF סרוק (${e.pages} עמודים). לזהות בו את הטקסט? כל עמוד נשלח לזיהוי טקסט${e.pages > 30 ? '. ייקראו 30 העמודים הראשונים' : ''}.`)) { $('form-error').textContent = ''; return; }
           const { images, total } = await pdfPageImages(buf, { onPage: (p, n) => { $('form-error').textContent = `מכין עמוד ${p} מתוך ${n}…`; } });
           const md = await ocrAll(images, 'עמוד');
