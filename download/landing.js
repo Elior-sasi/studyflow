@@ -5,7 +5,7 @@ try {
   if (r.ok) {
     const a = await r.json();
     if (a.version) document.getElementById('version').textContent = `גרסה ${a.version} · עודכנה ב-${fmtDate(a.updated)}`;
-    if (a.size) document.getElementById('dl-meta').textContent = `קובץ APK, ${(a.size / 1048576).toFixed(1)} MB, חינם`;
+    if (a.size) document.getElementById('dl-meta').textContent = `קובץ APK, ${(a.size / 1048576).toFixed(1)} MB`;
     if (a.url) document.getElementById('dl').href = a.url;
   }
 } catch {}
