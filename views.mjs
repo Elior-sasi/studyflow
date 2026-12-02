@@ -374,7 +374,7 @@ export function recordView(st, ui, courseId) {
     <label for="rec-title">שם השיעור</label><input id="rec-title" maxlength="200" value="${esc(mine && R.title ? R.title : def)}">
     <fieldset class="choice"><legend>איך לתמלל</legend>
       ${cloud ? `<label class="check"><input type="radio" name="rec-mode" value="cloud" ${pick === 'cloud' ? 'checked' : ''}> <span><b>הקלטה ותמלול בענן</b><br><span class="muted small">תמלול מדויק ושלם יותר, דורש אינטרנט. כל 4 דקות הקטע נשלח לתמלול בעברית ומיד אחר כך נמחק.</span></span></label>` : ''}
-      ${phone ? `<label class="check"><input type="radio" name="rec-mode" value="live" ${pick === 'live' ? 'checked' : ''}> <span><b>תמלול חי מהטלפון</b><br><span class="muted small">חינמי, בזיהוי הדיבור של הטלפון. בלי הקלטה, ולפעמים מפספס מילים כשיש שקט או רעש.${ui.native ? ' עובד גם בלי אינטרנט אם חבילת העברית מותקנת בטלפון.' : ''}</span></span></label>` : ''}
+      ${phone ? `<label class="check"><input type="radio" name="rec-mode" value="live" ${pick === 'live' ? 'checked' : ''}> <span><b>תמלול חי מהטלפון</b><br><span class="muted small">בזיהוי הדיבור של הטלפון. בלי הקלטה, ולפעמים מפספס מילים כשיש שקט או רעש.${ui.native ? ' עובד גם בלי אינטרנט אם חבילת העברית מותקנת בטלפון.' : ''}</span></span></label>` : ''}
       ${device ? `<label class="check"><input type="radio" name="rec-mode" value="device" ${pick === 'device' ? 'checked' : ''}> <span><b>הקלטה ותמלול במכשיר, בלי אינטרנט</b><br><span class="muted small">מודל עברי שרץ בטלפון עצמו. ההקלטה לא יוצאת מהמכשיר. איטי יותר מהענן, ופחות מדויק ממנו.</span></span></label>
       <div class="od-status">${odStatus}</div>` : ''}
     </fieldset>

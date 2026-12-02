@@ -262,7 +262,9 @@ table.data th, table.data td { text-align: start; padding: .35rem .4rem; border-
 .settings-group { display: grid; gap: .2rem; }
 fieldset { border: 1px solid var(--glass-border); border-radius: .9rem; padding: .4rem .9rem .8rem; margin: .8rem 0; }
 legend { font-weight: 700; padding: 0 .4rem; }
-.integration { display: flex; gap: .8rem; align-items: center; justify-content: space-between; border-top: 1px solid var(--glass-border); padding: .7rem 0; }
+.integration { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; justify-content: space-between; border-top: 1px solid var(--glass-border); padding: .7rem 0; }
+.integration > :first-child { flex: 1 1 13rem; min-width: 0; }
+.integration > :not(:first-child) { flex: 0 1 auto; max-width: 100%; }
 .integration:first-of-type { border-top: 0; }
 
 /* Diff */
