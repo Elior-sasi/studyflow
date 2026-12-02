@@ -72,3 +72,17 @@ test('redirects, non-Moodle pages and bad input are refused', async () => {
   assert.equal((await h.POST(post({ action: 'sync', site: 'https://m.example', token: 'a b' }))).status, 400);
   assert.equal((await h.POST(post({ action: 'nope', site: 'https://m.example' }))).status, 400);
 });
+
+test('a host-only address finds Moodle in the /moodle folder (BGU layout)', async () => {
+  const inner = fakeMoodle();
+  const f = async (url, init) => url.startsWith('https://moodle.bgu.example/moodle/') ? inner(url, init) : new Response('<html>home</html>', { status: 200 });
+  const h = createMoodleHandler({ fetchImpl: f, resolve: publicDNS });
+  const t = await (await h.POST(post({ action: 'token', site: 'https://moodle.bgu.example', username: 'u', password: 'right' }))).json();
+  assert.equal(t.token, 'abc123');
+  assert.equal(t.site, 'https://moodle.bgu.example/moodle');
+  const s = await (await h.POST(post({ action: 'sync', site: 'https://moodle.bgu.example', token: 'abc123' }))).json();
+  assert.equal(s.site, 'https://moodle.bgu.example/moodle');
+  assert.equal(s.courses[0].fullname, 'סטטיסטיקה');
+  const wrong = await h.POST(post({ action: 'token', site: 'https://moodle.bgu.example', username: 'u', password: 'no' }));
+  assert.equal(wrong.status, 401, 'a wrong password is reported, not hidden by the folder retry');
+});

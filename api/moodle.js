@@ -67,6 +67,20 @@ export function createMoodleHandler({ fetchImpl, resolve, now = () => Date.now()
     return data;
   };
 
+  // Many institutions run Moodle in a folder (BGU: https://moodle.bgu.ac.il/moodle). When the address is only the
+  // host and the root is not Moodle, try the usual "/moodle" folder too.
+  const candidates = base => /^https:\/\/[^/]+$/.test(base) ? [base, base + '/moodle'] : [base];
+  async function firstWorking(base, fn) {
+    let last;
+    for (const b of candidates(base)) {
+      try { return await fn(b); } catch (e) {
+        last = e;
+        if (!['redirected', 'not_moodle', 'unreachable'].includes(e.code)) throw e;
+      }
+    }
+    throw last;
+  }
+
   return {
     async POST(request) {
       if (!/^application\/json\b/i.test(request.headers.get('content-type') || '')) return json(415, { error: 'unsupported_media_type' });
@@ -83,33 +97,35 @@ export function createMoodleHandler({ fetchImpl, resolve, now = () => Date.now()
         const base = await checkSite(b.site, resolve);
         if (b.action === 'token') {
           if (!str(b.username, 200) || !str(b.password, 300)) return json(400, { error: 'invalid_request' });
-          const t = await call(base, '/login/token.php', { username: b.username, password: b.password, service: 'moodle_mobile_app' });
+          let site = base;
+          const t = await firstWorking(base, async x => { const r = await call(x, '/login/token.php', { username: b.username, password: b.password, service: 'moodle_mobile_app' }); site = x; return r; });
           if (!t.token) return json(401, { error: t.errorcode === 'enablewsdescription' || t.errorcode === 'servicenotavailable' ? 'service_disabled' : 'login_failed', message: String(t.error || '').slice(0, 200) });
-          const info = await ws(base, t.token, 'core_webservice_get_site_info');
-          return json(200, { token: t.token, site: base, siteName: String(info.sitename || '').slice(0, 200), user: String(info.fullname || '').slice(0, 200) });
+          const info = await ws(site, t.token, 'core_webservice_get_site_info');
+          return json(200, { token: t.token, site, siteName: String(info.sitename || '').slice(0, 200), user: String(info.fullname || '').slice(0, 200) });
         }
         if (b.action === 'sync') {
           if (!str(b.token, 200) || !/^[A-Za-z0-9]+$/.test(b.token)) return json(400, { error: 'invalid_request' });
-          const info = await ws(base, b.token, 'core_webservice_get_site_info');
-          const courses = (await ws(base, b.token, 'core_enrol_get_users_courses', { userid: info.userid })) || [];
+          let site = base;
+          const info = await firstWorking(base, async x => { const r = await ws(x, b.token, 'core_webservice_get_site_info'); site = x; return r; });
+          const courses = (await ws(site, b.token, 'core_enrol_get_users_courses', { userid: info.userid })) || [];
           const items = new Map();
           const ids = courses.map(c => c.id).slice(0, 80);
           if (ids.length) {
             const params = Object.fromEntries(ids.map((id, i) => [`courseids[${i}]`, id]));
             try {
-              const a = await ws(base, b.token, 'mod_assign_get_assignments', params);
+              const a = await ws(site, b.token, 'mod_assign_get_assignments', params);
               for (const c of a.courses || []) for (const x of c.assignments || []) items.set('assign' + x.id, { id: 'assign' + x.id, courseId: c.id, name: String(x.name).slice(0, 200), due: toDate(x.duedate), kind: 'מטלה' });
             } catch { /* some sites disable assignment functions; calendar events below still help */ }
           }
           try {
-            const ev = await ws(base, b.token, 'core_calendar_get_action_events_by_timesort', { timesortfrom: Math.floor(now() / 1000) - 7 * 86400, limitnum: 50 });
+            const ev = await ws(site, b.token, 'core_calendar_get_action_events_by_timesort', { timesortfrom: Math.floor(now() / 1000) - 7 * 86400, limitnum: 50 });
             for (const e of ev.events || []) {
               const key = (e.modulename === 'assign' ? 'assign' + e.instance : 'event' + e.id);
               if (!items.has(key) && e.course?.id) items.set(key, { id: key, courseId: e.course.id, name: String(e.activityname || e.name).slice(0, 200), due: toDate(e.timesort), kind: e.modulename === 'quiz' ? 'בוחן' : 'פעילות' });
             }
           } catch { /* optional */ }
           return json(200, {
-            site: base, siteName: String(info.sitename || '').slice(0, 200),
+            site, siteName: String(info.sitename || '').slice(0, 200),
             courses: courses.filter(c => c.visible !== 0).map(c => ({ id: c.id, fullname: String(c.fullname || c.shortname).slice(0, 150) })),
             items: [...items.values()].filter(i => courses.some(c => c.id === i.courseId)),
           });

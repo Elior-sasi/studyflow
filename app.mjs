@@ -895,6 +895,7 @@ const actions = {
     render();
   },
   'lumi-chip': q => sendChat(q),
+  'moodle-preset': url => { const el = $('m-site'); if (!el) return; el.value = url; status('הכתובת הוזנה. עכשיו שם המשתמש והסיסמה של המוסד.'); $('m-user')?.focus(); },
   'welcome-login': () => {
     if (!navigator.onLine) { status('צריך חיבור לאינטרנט כדי להתחבר בפעם הראשונה.'); return; }
     C.startGoogleAuth('login', [], '#home');
@@ -1342,6 +1343,7 @@ function toggleVoice() {
 }
 
 // ---------- Moodle ----------
+const MOODLE_PRESETS = [['אוניברסיטת בן גוריון', 'https://moodle.bgu.ac.il/moodle']];
 function moodleConn() { try { return JSON.parse(localStorage.getItem(MOODLE_KEY) || 'null'); } catch { return null; } }
 const MOODLE_ERRORS = { bad_site: 'הכתובת לא תקינה. צריך כתובת https של אתר ה-Moodle, למשל https://moodle.example.ac.il', unreachable: 'לא הצלחתי להגיע לאתר. כדאי לבדוק את הכתובת.', redirected: 'האתר הפנה לכתובת אחרת. כדאי להזין את הכתובת הסופית של ה-Moodle.', not_moodle: 'הכתובת לא נראית כמו אתר Moodle, או שהשירות לנייד חסום.', login_failed: 'שם המשתמש או הסיסמה שגויים. אם המוסד נכנס דרך Google או Microsoft, צריך להשתמש במפתח (token).', service_disabled: 'המוסד לא מאפשר חיבור מאפליקציות. אפשר לנסות עם מפתח (token).', invalid_token: 'מפתח הגישה ל-Moodle לא תקף יותר. צריך להתחבר מחדש.', rate_limited: 'יותר מדי ניסיונות. כדאי לנסות שוב בעוד כמה דקות.', moodle_error: 'Moodle החזיר שגיאה.' };
 async function moodleCall(body) {
@@ -1355,6 +1357,7 @@ async function moodleCall(body) {
 }
 function moodleConnect() {
   openEditor('חיבור ל-Moodle', `<p>מזינים את כתובת ה-Moodle של המוסד ואת פרטי הכניסה. הסיסמה נשלחת פעם אחת ל-Moodle דרך השרת כדי לקבל מפתח גישה, ולא נשמרת בשום מקום.</p>
+    <fieldset class="choice"><legend>בחירה מהירה</legend><div class="actions" style="margin:.2rem 0">${MOODLE_PRESETS.map(([name, url]) => `<button type="button" class="ghost" data-action="moodle-preset" data-id="${url}">${name}</button>`).join('')}</div></fieldset>
     <label for="m-site">כתובת האתר</label><input id="m-site" name="site" type="url" inputmode="url" dir="ltr" required placeholder="https://moodle.example.ac.il" maxlength="300">
     <label for="m-user">שם משתמש</label><input id="m-user" name="username" autocomplete="username" dir="ltr" maxlength="200">
     <label for="m-pass">סיסמה</label><input id="m-pass" name="password" type="password" autocomplete="current-password" maxlength="300">

@@ -302,6 +302,10 @@ test('Lumi creates a summary, a presentation and a podcast from a lesson (mocked
 test('Moodle: wrong password refused, then courses and deadlines imported once', async () => {
   await go('more');
   await page.getByRole('button', { name: 'חיבור ל-Moodle', exact: true }).click();
+  await page.getByRole('button', { name: 'אוניברסיטת בן גוריון' }).click();
+  assert.equal(await page.getByLabel('כתובת האתר').inputValue(), 'https://moodle.bgu.ac.il/moodle');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'm-user');
+  await axe('moodle connect with presets');
   await page.getByLabel('כתובת האתר').fill('https://moodle.example.ac.il');
   await page.getByLabel('שם משתמש').fill('student');
   await page.getByLabel('סיסמה').fill('wrong');
