@@ -518,3 +518,34 @@ html.reduce-motion .lumi-star, html.reduce-motion .lumi-wow, html.reduce-motion 
 .welcome-login p { text-align: center; margin: .45rem 0 0; }
 @media (forced-colors: active) { .gbtn { border: 1px solid ButtonText; } }
 body.gate #tabbar, body.gate #timer-bar { display: none; }
+
+/* ---------- Wide screens (computer): side menu on the right, two-column home ---------- */
+.nav-brand, #tabbar .wide-only { display: none; }
+@media (min-width: 64rem) {
+  body:not(.gate):not(.focus-mode):not(.focus-screen) { padding-inline-start: 15rem; }
+  body:not(.gate):not(.focus-mode):not(.focus-screen) #dock { inset-inline-start: 15rem; }
+  main { max-width: 60rem; padding-top: 2rem; padding-bottom: 6rem; }
+  main:has(.home-grid) { max-width: 78rem; padding-inline: 2rem; }
+  #tabbar { position: fixed; top: 0; bottom: 0; right: 0; width: 15rem; max-width: none; height: auto; margin: 0; padding: 1.6rem 1rem; border-radius: 0;
+    display: flex; flex-direction: column; gap: 1.2rem; box-shadow: none; border-inline-end: 1px solid var(--glass-border); touch-action: auto; }
+  #tabbar::before { display: none; }
+  #tabbar { background: color-mix(in srgb, var(--bg-2) 85%, transparent); }
+  [data-theme="light"] #tabbar { background: rgba(255, 255, 255, .9); }
+  body.high-contrast #tabbar { background: var(--bg); }
+  .nav-brand { display: block; margin: 0 .8rem; font-size: 1.35rem; font-weight: 800; }
+  #tabbar ul { flex-direction: column; gap: .3rem; height: auto; }
+  #tabbar .wide-only { display: block; }
+  #tabbar li { flex: none; }
+  #tabbar a { flex-direction: row; justify-content: flex-start; gap: .8rem; min-height: 3rem; padding: .5rem .9rem; border-radius: .9rem; font-size: 1.05rem; font-weight: 650; }
+  #tabbar a .ico, #tabbar a .lumi { width: 1.6rem; height: 1.6rem; flex: none; }
+  #tabbar a:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  #tabbar a[aria-current="page"] { color: var(--text); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--accent-2) 30%, transparent)); }
+  [data-theme="light"] #tabbar a[aria-current="page"] { color: var(--text); }
+  body.high-contrast #tabbar a[aria-current="page"] { color: var(--accent-ink); background: var(--accent); }
+  .home-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto auto 1fr; column-gap: 1.4rem; align-items: start; }
+  .home-grid > * { grid-column: 1; min-width: 0; }
+  .home-grid > .hero-top { grid-row: 1; }
+  .home-grid > .home-side { grid-column: 2; grid-row: 2 / -1; }
+  .home-grid > .home-side > .section-title:first-child { margin-top: 0; }
+  .home-grid > .home-courses { grid-row: 6; }
+}

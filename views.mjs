@@ -56,7 +56,7 @@ export function home(st, ui) {
   const s = stats(st);
   const active = st.courses.filter(c => !c.archived);
   const start = say(st, 'בוא נתחיל', 'בואי נתחיל', 'מתחילים');
-  return `
+  return `<div class="home-grid">
   <header class="hero-top">${lumi(130, heroMood(st))}<div class="greet"><p class="brand">StudyFlow</p><h1 tabindex="-1">${greeting(st)}</h1><p>אני לומי. ${say(st, 'מוכן ללמוד היום?', 'מוכנה ללמוד היום?', 'מתחילים ללמוד היום?')}</p></div></header>
   <section class="card reco" aria-labelledby="reco-h">
     <h2 id="reco-h">המשימה המומלצת להיום</h2>
@@ -70,6 +70,7 @@ export function home(st, ui) {
     <a class="card learn-tile" href="#challenge/all">${icon('bolt')}<b>אתגר מהיר</b></a>
     <a class="card learn-tile" href="#focus">${icon('focus')}<b>מצב ריכוז</b></a>
     <a class="card learn-tile" href="#games/all">${icon('cards')}<b>משחקים</b></a></nav>` : ''}
+  <div class="home-side">
   <h2 class="section-title">מה עוד חשוב היום?</h2>
   ${items.length || due.length ? `<ul class="rows">
     ${items.map(t => `<li>${taskRow(st, t)}</li>`).join('')}
@@ -77,8 +78,11 @@ export function home(st, ui) {
   </ul>` : `<div class="empty">אין עוד משימות להיום. אפשר להוסיף משימה במסך התוכנית.</div>`}
   <section class="card" aria-labelledby="goal-h"><h2 id="goal-h">היעד היומי</h2><p>${Math.round(s.todayMinutes)} מתוך ${st.settings.dailyGoal} דקות למידה מתועדות היום</p>${progressBar(Math.min(1, s.todayMinutes / st.settings.dailyGoal), 'התקדמות ליעד היומי')}</section>
   <a class="row-link" href="#lumi">${lumi(48)}<span class="grow"><span class="title">לשוחח עם לומי</span><span class="sub">${ui.ai.verified ? 'שאלות על החומר שלך, עם הפניה למקור' : 'מצב מקומי: משימות, התקדמות ותרגול'}</span></span>${icon('chevron')}</a>
+  </div>
+  <div class="home-courses">
   ${active.length ? `<h2 class="section-title">הקורסים שלי</h2><ul class="rows">${active.slice(0, 4).map(c => `<li>${courseRow(st, c)}</li>`).join('')}</ul>` : ''}
-  <div class="actions">${btn(icon('plus') + ' קורס', 'edit-course', '', '', 'aria-label="הוספת קורס"')}${btn(icon('plus') + ' משימה', 'edit-task', '', '', 'aria-label="הוספת משימה"')}${btn(icon('repeat') + ' תרגול', 'go', '#practice', '', 'aria-label="תרגול שאלות חזרה"')}</div>`;
+  <div class="actions">${btn(icon('plus') + ' קורס', 'edit-course', '', '', 'aria-label="הוספת קורס"')}${btn(icon('plus') + ' משימה', 'edit-task', '', '', 'aria-label="הוספת משימה"')}${btn(icon('repeat') + ' תרגול', 'go', '#practice', '', 'aria-label="תרגול שאלות חזרה"')}</div>
+  </div></div>`;
 }
 
 function taskRow(st, t) {
@@ -450,7 +454,7 @@ export function more(st, ui, env) {
       : `<p>תזכורת בוקר יומית עם מה שחשוב היום: מבחנים, הגשות ומשימות מתוכננות. נשלחת מהשרת לפי הנתונים המסונכרנים${acc ? '' : ', ולכן דורשת התחברות'}.</p><div class="actions">${btn(icon('timer') + ' הפעלת תזכורת בוקר', 'push-enable', '', 'primary', acc ? '' : 'disabled')}</div>`}
   </section>
   <ul class="rows">
-    <li><a class="row-link" href="#lumi">${lumi(44)}<span class="grow"><span class="title">לומי</span><span class="sub">${ai.verified ? 'מחובר ל-AI' : 'מצב מקומי'}</span></span>${icon('chevron')}</a></li>
+    <li><a class="row-link" href="#lumi">${lumi(44)}<span class="grow"><span class="title">לומי</span><span class="sub">${ai.verified ? 'לומי החכם פעיל' : 'לומי בסיסי'}</span></span>${icon('chevron')}</a></li>
     <li><a class="row-link" href="#practice">${tile({ color: 'teal' }, 'repeat')}<span class="grow"><span class="title">תרגול וחזרה</span><span class="sub">${reviewQueue(st).length} שאלות ממתינות היום</span></span>${icon('chevron')}</a></li>
   </ul>
 

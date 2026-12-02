@@ -655,3 +655,22 @@ test('a malformed link opens home, and the mascot has unique ids', async () => {
 test('no runtime errors were logged', () => {
   assert.deepEqual(errors.filter(e => !/net::ERR_INTERNET_DISCONNECTED|Failed to fetch|ERR_FAILED|status of 401/.test(e)), []);
 });
+
+test('computer screen: side menu with Lumi, two-column home, no horizontal scroll', async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  try {
+    await go('home');
+    const nav = page.locator('#tabbar');
+    const box = await nav.boundingBox();
+    assert.ok(box.height > 600 && box.x > 1000, 'menu is a full-height column on the right');
+    await nav.getByRole('link', { name: 'לומי' }).click();
+    await page.waitForTimeout(200);
+    assert.equal(await nav.getByRole('link', { name: 'לומי' }).getAttribute('aria-current'), 'page');
+    assert.equal(await nav.getByRole('link', { name: 'בית' }).getAttribute('aria-current'), null);
+    await go('home');
+    const side = await page.locator('.home-side').boundingBox(), reco = await page.locator('.reco').boundingBox();
+    assert.ok(side.x + side.width <= reco.x + 2, 'side column sits to the left of the main column');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await axe('home (computer)');
+  } finally { await page.setViewportSize({ width: 390, height: 844 }); }
+});

@@ -2,7 +2,7 @@
 import { isNative } from './native.mjs';
 import * as M from './model.mjs';
 import { esc, speechText, diffWords, diffHTML, diffStats, retrieve } from './content.mjs';
-import { icon } from './icons.mjs';
+import { icon, lumi as lumiFace } from './icons.mjs';
 import * as V from './views.mjs';
 import { pptxToMarkdown, pdfToMarkdown, imageToDataURL, pdfPageImages } from './importers.mjs';
 import * as Local from './local.mjs';
@@ -161,15 +161,19 @@ function initNavDrag() {
 }
 
 function renderNav() {
-  const current = TAB_OF[route().name];
+  const r = route().name, current = TAB_OF[r];
+  // On a wide screen the tab bar becomes a side menu with its own Lumi entry (hidden on phones).
+  const wide = window.matchMedia?.('(min-width: 64rem)').matches;
+  const cur = t => (t === 'lumi' ? r === 'lumi' : t === current && !(r === 'lumi' && wide));
   if (!navDrag.on) $('tabbar').style.setProperty('--tab', Math.max(0, TABS.findIndex(t => t[0] === current)));
-  const links = $('tabbar').querySelectorAll('a');
-  if (links.length === TABS.length) {
+  const links = $('tabbar').querySelectorAll('a[data-tab]');
+  if (links.length === TABS.length + 1) {
     // Update in place: replacing the links mid-drag would orphan the touch.
-    links.forEach((a, i) => { if (TABS[i][0] === current) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    links.forEach(a => { if (cur(a.dataset.tab)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     return;
   }
-  $('tabbar').innerHTML = `<ul>${TABS.map(([r, label, ic]) => `<li><a href="#${r}" ${r === current ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a></li>`).join('')}</ul>`;
+  const item = ([t, label, ic]) => `<li class="${t === 'lumi' ? 'wide-only' : ''}"><a href="#${t}" data-tab="${t}" ${cur(t) ? 'aria-current="page"' : ''}>${t === 'lumi' ? lumiFace(26) : icon(ic)}<span>${label}</span></a></li>`;
+  $('tabbar').innerHTML = `<p class="nav-brand" aria-hidden="true">StudyFlow</p><ul>${[...TABS.slice(0, 1), ['lumi', 'לומי', ''], ...TABS.slice(1)].map(item).join('')}</ul>`;
 }
 
 function focusKey(el) {
