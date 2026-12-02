@@ -71,4 +71,4 @@ Local-first beta 0.3. See [CHANGELOG.md](CHANGELOG.md), [QA.md](QA.md) for recor
 
 ## Lumi for everyone (shared daily allowance)
 
-Any signed-in account uses the server's AI keys within daily limits; owners listed in `STUDYFLOW_ALLOWED_EMAILS` and access-code holders have none. Defaults: `LUMI_USER_DAILY=20`, `LUMI_POOL_DAILY=300`, `AUDIO_USER_DAILY_SECONDS=3600`, `AUDIO_POOL_DAILY_SECONDS=14400`, `OCR_USER_DAILY=15`, `OCR_POOL_DAILY=150`. Usage rows (`sf_usage`) older than a week are pruned.
+Any signed-in account uses the server's AI keys within daily limits; owners listed in `STUDYFLOW_ALLOWED_EMAILS` and access-code holders have none. Defaults: `LUMI_USER_DAILY=100`, `LUMI_POOL_DAILY=300`, `AUDIO_USER_DAILY_SECONDS=10800`, `AUDIO_POOL_DAILY_SECONDS=14400`, `OCR_USER_DAILY=50`, `OCR_POOL_DAILY=150`. Usage rows (`sf_usage`) older than a week are pruned.

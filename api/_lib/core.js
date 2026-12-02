@@ -55,9 +55,9 @@ export function lumiMember(env, request) {
 export function sharedLimits(env) {
   const n = (k, d) => Math.max(0, Number(env[k]) || d);
   return {
-    ai: { user: n('LUMI_USER_DAILY', 20), pool: n('LUMI_POOL_DAILY', 300) },
-    audio: { user: n('AUDIO_USER_DAILY_SECONDS', 3600), pool: n('AUDIO_POOL_DAILY_SECONDS', 14400) },
-    ocr: { user: n('OCR_USER_DAILY', 15), pool: n('OCR_POOL_DAILY', 150) },
+    ai: { user: n('LUMI_USER_DAILY', 100), pool: n('LUMI_POOL_DAILY', 300) },
+    audio: { user: n('AUDIO_USER_DAILY_SECONDS', 10800), pool: n('AUDIO_POOL_DAILY_SECONDS', 14400) },
+    ocr: { user: n('OCR_USER_DAILY', 50), pool: n('OCR_POOL_DAILY', 150) },
   };
 }
 /** Who is asking: 'owner' (allowed emails, no limits), 'shared' (any other signed-in account, daily limits), or null. */
