@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     paths: ['tts/**', '.github/workflows/voice.yml']
+permissions:
+  contents: write
 jobs:
   voice:
     runs-on: ubuntu-latest
@@ -17,13 +19,31 @@ jobs:
           for v in he-IL-HilaNeural he-IL-AvriNeural; do
             for f in tts/*.txt; do n=$(basename "$f" .txt); edge-tts --voice $v --rate=-4% --file "$f" --write-media "out/$n-$v.mp3"; done
           done
-      - name: Phonikud voice (best effort)
+      - name: Phonikud voices (best effort)
         continue-on-error: true
         run: |
-          pip install -q phonikud-tts phonikud-onnx huggingface_hub
+          pip install -q phonikud-tts phonikud-onnx huggingface_hub soundfile
           python - <<'PY'
-          from huggingface_hub import list_repo_files, hf_hub_download
-          print(list_repo_files('Phonikud/phonikud-tts-checkpoints'))
+          import glob, os, soundfile as sf
+          from huggingface_hub import hf_hub_download
+          from phonikud_onnx import Phonikud
+          from phonikud import phonemize
+          from phonikud_tts import Piper
+          nik = Phonikud(hf_hub_download('thewh1teagle/phonikud-onnx', 'phonikud-1.0.int8.onnx'))
+          cfg = hf_hub_download('Phonikud/phonikud-tts-checkpoints', 'model.config.json')
+          for voice in ['shaul', 'michael']:
+              try:
+                  piper = Piper(hf_hub_download('Phonikud/phonikud-tts-checkpoints', voice + '.onnx'), cfg)
+                  for f in glob.glob('tts/*.txt'):
+                      text = open(f).read().strip()
+                      ph = phonemize(nik.add_diacritics(text))
+                      samples, sr = piper.create(ph, is_phonemes=True)
+                      sf.write(f'out/{os.path.basename(f)[:-4]}-phonikud-{voice}.wav', samples, sr)
+                  print('ok', voice)
+              except Exception as e:
+                  print('fail', voice, repr(e))
           PY
-      - uses: actions/upload-artifact@v4
-        with: { name: voice, path: out/ }
+      - name: Publish to voice branch
+        run: |
+          cd out && git init -q && git checkout -q -b voice && git add . && git -c user.name=ci -c user.email=ci@example.com commit -qm samples
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" voice
