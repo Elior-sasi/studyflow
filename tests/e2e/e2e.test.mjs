@@ -43,6 +43,12 @@ const save = () => page.locator('#editor-submit').click();
 test('first run is empty, honest and accessible', async () => {
   await assert.doesNotReject(page.locator('h1').first().waitFor());
   assert.equal(await page.locator('html').getAttribute('dir'), 'rtl');
+  assert.match(await main().innerText(), /בלי שם משתמש ובלי סיסמה/);
+  assert.match(await main().innerText(), /קוד גישה/);
+  assert.match(await main().innerText(), /Google/);
+  await axe('welcome');
+  await page.getByRole('button', { name: 'מתחילים' }).click();
+  await page.getByRole('button', { name: /הוספת קורס ראשון/ }).waitFor();
   assert.match(await main().innerText(), /עוד אין נתונים/);
   assert.doesNotMatch(await main().innerText(), /\d+%/);
   await axe('home (empty)');

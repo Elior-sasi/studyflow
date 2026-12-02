@@ -430,7 +430,7 @@ export function more(st, ui, env) {
       <p class="small muted" role="status">${sync.busy ? 'מסנכרן…' : sync.error ? esc(sync.error) : sync.dirty ? 'יש שינויים שממתינים לסנכרון.' : sync.at ? 'סונכרן לאחרונה: ' + new Date(sync.at).toLocaleString('he-IL') : 'עוד לא סונכרן.'}</p>
       <p class="hint">הנתונים נשמרים גם בענן (מסד נתונים פרטי בשרת של האפליקציה) ומתעדכנים אוטומטית בכל מכשיר שמחובר לאותו חשבון. קבצים מצורפים נכללים.</p>
       <div class="actions">${btn(icon('repeat') + ' סנכרון עכשיו', 'sync-now', '', 'primary')}${btn('התנתקות', 'logout', '', 'danger')}</div>`
-    : `<p>התחברות עם חשבון Google שומרת את הנתונים בענן ומסנכרנת אותם בין הטלפון למחשב. בלי התחברות, הנתונים נשארים רק בדפדפן הזה.</p>
+    : `<p id="sync-h" tabindex="-1">התחברות עם חשבון Google שומרת את הנתונים בענן ומסנכרנת אותם בין הטלפון למחשב. בלי התחברות, הנתונים נשארים רק בדפדפן הזה.</p>
       <div class="actions">${btn(icon('people') + ' התחברות עם Google', 'login', '', 'primary')}</div>
       <p class="hint">רק חשבונות מורשים יכולים להתחבר. Google יציג אזהרה ש"האפליקציה לא אומתה", כי זו אפליקציה פרטית בשלב בדיקה.</p>`}
   </section>
@@ -479,7 +479,7 @@ export function more(st, ui, env) {
     <label for="set-min">אורך יחידת למידה (דקות)</label><input id="set-min" type="number" min="5" max="120" value="${s.minutes}" data-setting="minutes" inputmode="numeric">
   </section>
 
-  <section class="card" aria-labelledby="ai-h"><h2 id="ai-h">לומי AI</h2>
+  <section class="card" aria-labelledby="ai-h"><h2 id="ai-h" tabindex="-1">לומי AI</h2>
     ${ai.verified && ai.mine ? `<p><span class="badge ok">מחובר עם המפתח שלך</span> · Groq</p><p>לומי, התמלול וזיהוי הטקסט עובדים על החשבון החינמי שלך ב-Groq. המפתח שמור רק בטלפון הזה.</p>${btn('ניתוק מהמכשיר הזה', 'ai-forget', '', 'danger')}`
       : ai.configured === null ? '<p>בודק אם השרת זמין…</p>'
       : !ai.configured ? `<p><span class="badge">לא מוגדר</span></p><p>השרת של האפליקציה עדיין לא הוגדר עם ספק AI, ולכן לומי פועל במצב מקומי. ${ai.reason ? esc(ai.reason) : ''}</p><p class="hint">להפעלה: ב-Vercel מגדירים את משתני הסביבה GEMINI_API_KEY (או ANTHROPIC_API_KEY) ו-LUMI_ACCESS_CODE - קוד גישה פרטי שמונע שימוש של אחרים במפתח. המפתח נשמר רק בשרת.</p>`
@@ -681,4 +681,19 @@ function soundPicker(ui) {
   const cur = ui.ambient || 'none';
   return `<fieldset class="choice"><legend>${icon('volume')} צליל רקע</legend>${[['none', 'שקט'], ['rain', 'גשם'], ['brown', 'רעש עמוק'], ['white', 'רעש לבן']].map(([v, t]) => `<label class="check"><input type="radio" name="ambient" value="${v}" ${cur === v ? 'checked' : ''}> ${t}</label>`).join('')}
     <label for="ambient-vol">עוצמה</label><input id="ambient-vol" type="range" min="0.05" max="1" step="0.05" value="${ui.ambientVol ?? 0.35}"></fieldset>`;
+}
+
+export function welcomeView(st, ui) {
+  const ai = ui.ai || {};
+  return `<div class="page-head welcome-head">${lumi(110, 'happy')}<div><h1 tabindex="-1">ברוכים הבאים ל-StudyFlow</h1><p class="muted">בלי שם משתמש ובלי סיסמה. הכל נשמר בטלפון שלך.</p></div></div>
+  <section class="card" aria-labelledby="w-free-h"><h2 id="w-free-h">עובד מיד, בלי שום חיבור</h2>
+    <p>קורסים, סיכומים ותוכנית, תרגול, אתגרים, משחקים, מצב ריכוז, לומי בגרסה הבסיסית, ותמלול במכשיר אחרי הורדת המודל העברי פעם אחת.</p></section>
+  <h2 class="section-title">אפשר להוסיף, רק אם רוצים</h2>
+  <section class="card" aria-labelledby="w-ai-h"><h2 id="w-ai-h">${icon('sparkle')} לומי החכם וקריאת תמונות</h2>
+    <p>צריך פעם אחת קוד גישה, במסך "עוד". מי שקיבל קוד מכניס אותו. אפשר גם להכניס מפתח Groq אישי, בחינם.</p>
+    ${ai.verified ? '<p><span class="badge ok">כבר מחובר</span></p>' : `<div class="actions"><a class="button" href="#more" data-action="welcome-go" data-id="ai-h">חיבור לומי החכם</a></div>`}</section>
+  <section class="card" aria-labelledby="w-sync-h"><h2 id="w-sync-h">${icon('people')} גיבוי וסנכרון עם Google</h2>
+    <p>התחברות עם חשבון Google, רק אם רוצים גיבוי ושימוש בכמה מכשירים. כרגע זה פתוח רק לחשבונות מורשים.</p>
+    <div class="actions"><a class="button" href="#more" data-action="welcome-go" data-id="sync-h">לגיבוי ב-Google</a></div></section>
+  <div class="actions">${btn('מתחילים', 'welcome-done', '', 'primary big')}</div>`;
 }

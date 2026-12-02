@@ -120,14 +120,17 @@ function applySettings() {
 
 // ---------- Routing ----------
 const TABS = [['home', 'בית', 'home'], ['courses', 'קורסים', 'book'], ['plan', 'תוכנית', 'calendar'], ['progress', 'התקדמות', 'chart'], ['more', 'עוד', 'more']];
-const TAB_OF = { home: 'home', lumi: 'home', courses: 'courses', course: 'courses', lesson: 'courses', plan: 'plan', progress: 'progress', more: 'more', practice: 'more', print: 'courses', record: 'courses', path: 'courses', map: 'courses', challenge: 'progress', games: 'progress', achievements: 'progress', focus: 'home' };
+const TAB_OF = { home: 'home', lumi: 'home', courses: 'courses', course: 'courses', lesson: 'courses', plan: 'plan', progress: 'progress', more: 'more', practice: 'more', print: 'courses', record: 'courses', welcome: 'home', path: 'courses', map: 'courses', challenge: 'progress', games: 'progress', achievements: 'progress', focus: 'home' };
+function welcomed() { try { return localStorage.getItem('studyflow-welcome') === '1'; } catch { return true; } }
 function route() {
   let h = location.hash.slice(1);
   try { h = decodeURIComponent(h); } catch { h = ''; } // a malformed link opens the home screen instead of a blank page
   const [name, id = '', extra = ''] = h.split('/');
-  return { name: TAB_OF[name] ? name : 'home', id, extra };
+  let n = TAB_OF[name] ? name : 'home';
+  if (n === 'home' && typeof state !== 'undefined' && !state.courses.length && !welcomed()) n = 'welcome';
+  return { name: n, id, extra };
 }
-const TITLES = { home: 'בית', lumi: 'לומי', courses: 'הקורסים שלי', course: 'קורס', lesson: 'שיעור', plan: 'התוכנית שלי', progress: 'ההתקדמות שלי', more: 'עוד', practice: 'תרגול', print: 'הדפסה', record: 'הקלטת הרצאה', path: 'המסלול שלי', map: 'מפת מושגים', challenge: 'אתגר מהיר', games: 'משחקי תרגול', achievements: 'רמות והישגים', focus: 'מצב ריכוז' };
+const TITLES = { home: 'בית', lumi: 'לומי', courses: 'הקורסים שלי', course: 'קורס', lesson: 'שיעור', plan: 'התוכנית שלי', progress: 'ההתקדמות שלי', more: 'עוד', practice: 'תרגול', print: 'הדפסה', record: 'הקלטת הרצאה', welcome: 'ברוכים הבאים', path: 'המסלול שלי', map: 'מפת מושגים', challenge: 'אתגר מהיר', games: 'משחקי תרגול', achievements: 'רמות והישגים', focus: 'מצב ריכוז' };
 
 // Slide a finger along the tab bar and the pill follows it, like HomeOn.
 const navDrag = { on: false, moved: false, x0: 0 };
@@ -197,6 +200,7 @@ function render(focus = false) {
     home: () => V.home(state, ui), lumi: () => V.lumiView(state, ui), courses: () => V.courses(state, ui),
     course: () => V.courseDetail(state, ui, r.id), lesson: () => V.lesson(state, ui, r.id), record: () => V.recordView(state, { ...ui, native: isNative, media: { ...ui.media, transcribe: ui.media.transcribe && ui.ai.verified } }, r.id), plan: () => V.plan(state, ui),
     progress: () => V.progress(state, ui), print: () => V.printView(state, ui, r.id), more: () => V.more(state, ui, env), practice: () => V.practice(state, ui),
+    welcome: () => V.welcomeView(state, ui),
     path: () => V.pathView(state, ui, r.id), map: () => V.mapView(state, ui, r.id), challenge: () => V.challengeView(state, ui),
     games: () => V.gamesView(state, ui, r.id === 'all' ? '' : r.id), achievements: () => V.levelCard(state).replace('<section', '<h1 tabindex="-1" class="sr-only">רמות והישגים</h1><section'),
     focus: () => V.focusView(state, ui, session && session.kind === 'study' && session.focus ? session : null, elapsed()),
@@ -889,6 +893,12 @@ const actions = {
     render();
   },
   'lumi-chip': q => sendChat(q),
+  'welcome-done': () => { try { localStorage.setItem('studyflow-welcome', '1'); } catch {} if (location.hash === '#home') render(true); else location.hash = 'home'; },
+  'welcome-go': id => {
+    try { localStorage.setItem('studyflow-welcome', '1'); } catch {}
+    if (location.hash === '#more') render(true); else location.hash = 'more';
+    setTimeout(() => { const t = document.getElementById(id); if (t) { t.scrollIntoView({ block: 'start' }); t.focus({ preventScroll: true }); } }, 300);
+  },
   'challenge-start': id => { newChallenge(id || 'all'); ui.challenge.route = route().id; render(true); },
   'challenge-pick': i => {
     const C = ui.challenge; if (!C || C.done || C.chosen !== null) return;

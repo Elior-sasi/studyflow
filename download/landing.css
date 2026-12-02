@@ -33,3 +33,5 @@ h2{font-size:1.4rem;margin:12px 0 14px}
 .note{font-size:.92rem;color:#c4c9ee}
 footer{text-align:center;padding:28px 22px calc(28px + env(safe-area-inset-bottom));font-size:.9rem;color:#c4c9ee}
 @media (prefers-contrast:more){body{background:#000}.hero{background:#000}.dl{background:#ffd60a;color:#000}.tag,.meta,.sub,.feats li span,.note,footer,.shots figcaption{color:#fff}.feats li,.qr{border-color:#fff}}
+.need .lead{font-size:1.1rem;margin:0 0 12px}
+.need h3{font-size:1rem;margin:0 0 10px;color:#c4c9ee}
