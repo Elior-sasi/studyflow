@@ -480,7 +480,8 @@ export function more(st, ui, env) {
   </section>
 
   <section class="card" aria-labelledby="ai-h"><h2 id="ai-h" tabindex="-1">לומי החכם</h2>
-    ${ai.verified ? `<p><span class="badge ok">מחובר</span></p><p>שאלות נשלחות לשרת יחד עם קטעים רלוונטיים מהסיכומים שלך בלבד. שום דבר לא נשמר בשרת.</p>${btn('ניתוק מהמכשיר הזה', 'ai-forget', '', 'danger')}`
+    ${ai.verified && ai.member ? '<p><span class="badge ok">מחובר</span> · כלול בחשבון שלך</p><p>לומי החכם, תמלול בענן וקריאת תמונות פעילים אוטומטית בכל טלפון שבו מתחברים לחשבון.</p>'
+      : ai.verified ? `<p><span class="badge ok">מחובר</span></p><p>שאלות נשלחות לשרת יחד עם קטעים רלוונטיים מהסיכומים שלך בלבד. שום דבר לא נשמר בשרת.</p>${btn('ניתוק מהמכשיר הזה', 'ai-forget', '', 'danger')}`
       : ai.configured === null ? '<p>בודק אם השרת זמין…</p>'
       : !ai.configured ? '<p><span class="badge">לא זמין כרגע</span></p><p>לומי פועל במצב בסיסי, במכשיר עצמו.</p>'
       : `<p><span class="badge">דרוש קוד גישה</span></p><form id="ai-form"><label for="ai-code">קוד הגישה של לומי</label><input id="ai-code" name="code" type="password" autocomplete="current-password" maxlength="200" required><p class="hint">הקוד נשמר רק בטלפון הזה ואינו נכלל בגיבויים.</p><button class="primary">חיבור ובדיקה</button></form>`}

@@ -1,4 +1,4 @@
-import { originOk, withCors } from './_lib/core.js';
+import { originOk, withCors, lumiMember } from './_lib/core.js';
 const USER_KEY = /^gsk_[A-Za-z0-9]{20,80}$/;
 // Lecture transcription (speech to text) and text recognition from images (OCR).
 // POST /api/media?op=transcribe  raw audio body (audio/*), header x-lumi-code. ivrit.ai Hebrew Whisper on RunPod
@@ -155,9 +155,10 @@ export function createMediaHandler({ env: serverEnv, fetchImpl, now = () => Date
       // A user's own Groq key replaces the server keys (and the access code) for this request only.
       const userKey = request.headers.get('x-user-key') || '';
       if (userKey && !USER_KEY.test(userKey)) return json(400, { error: 'bad_user_key' });
-      const E = userKey ? { GROQ_API_KEY: userKey, LUMI_ACCESS_CODE: '', USER: true } : serverEnv;
+      const member = !userKey && lumiMember(serverEnv, request);
+      const E = userKey ? { GROQ_API_KEY: userKey, LUMI_ACCESS_CODE: '', USER: true } : member ? { ...serverEnv, USER: true } : serverEnv;
       if (op === 'transcribe') {
-        if (!userKey && !sameSecret(request.headers.get('x-lumi-code') || '', E.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
+        if (!userKey && !member && !sameSecret(request.headers.get('x-lumi-code') || '', E.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
         return transcribe(request, E);
       }
       return ocr(request, E);

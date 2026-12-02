@@ -567,7 +567,7 @@ const AI_ERRORS = { not_configured: 'לומי החכם לא זמין כרגע.',
 const aiCode = () => { try { return localStorage.getItem(AI_KEY) || ''; } catch { return ''; } };
 const userKey = () => { try { return localStorage.getItem(USER_KEY) || ''; } catch { return ''; } };
 /** Headers that carry the user's own key, when there is one. */
-const keyHeaders = (k = userKey()) => (k ? { 'x-user-key': k } : {});
+const keyHeaders = (k = userKey()) => (k ? { 'x-user-key': k } : C.session() ? { authorization: 'Bearer ' + C.session().session } : {});
 const FAST_MODES = ['ping', 'chat', 'teach', 'questions'];
 /** Use Lumi AI when it is connected; otherwise, or when it fails, the on-device helper. Returns [result, aiError]. */
 async function aiOrLocal(body, local) {
@@ -583,7 +583,7 @@ async function callLumi(body, code = aiCode(), key = userKey()) {
     r = await fetch('/api/lumi', { method: 'POST', headers: { 'content-type': 'application/json', ...keyHeaders(key) }, body: JSON.stringify({ ...body, code: key ? '' : code, address: state.settings.address }), signal: ctrl.signal });
   } catch { throw Error('לא ניתן להגיע לשרת של לומי.'); } finally { clearTimeout(timer); }
   const j = await r.json().catch(() => ({}));
-  if (r.status === 401) { ui.ai.verified = false; try { localStorage.removeItem(key ? USER_KEY : AI_KEY); } catch {} }
+  if (r.status === 401) { ui.ai.verified = false; if (key || code) try { localStorage.removeItem(key ? USER_KEY : AI_KEY); } catch {} }
   if (!r.ok) throw Error((AI_ERRORS[j.error] || 'לומי לא הצליח לענות כרגע.') + (j.upstream ? ` (קוד ${j.upstream}${j.detail ? ': ' + j.detail : ''})` : ''));
   return j;
 }
@@ -599,8 +599,9 @@ async function aiInit() {
     ui.ai.mine = Boolean(userKey());
     if (ui.ai.mine) {
       try { await callLumi({ mode: 'ping' }); ui.ai.verified = true; ui.ai.provider = 'Groq (המפתח שלך)'; } catch { ui.ai.verified = false; ui.ai.mine = Boolean(userKey()); }
-    } else if (ui.ai.configured && aiCode()) {
-      try { await callLumi({ mode: 'ping' }); ui.ai.verified = true; } catch { ui.ai.verified = false; }
+    } else if (ui.ai.configured && (aiCode() || C.session())) {
+      // Allowed accounts get the smart Lumi built in; otherwise the access code saved on this phone
+      try { const p = await callLumi({ mode: 'ping' }); ui.ai.verified = true; ui.ai.member = Boolean(p.member); } catch { ui.ai.verified = false; ui.ai.member = false; }
     }
     try { const m = await fetch('/api/media', { cache: 'no-store' }).then(x => x.json()); ui.media.transcribe = Boolean(m.transcribe) || ui.ai.mine; ui.media.ocr = Boolean(m.ocr) || ui.ai.mine; } catch { if (ui.ai.mine) ui.media.transcribe = ui.media.ocr = true; }
   } catch {
@@ -1454,7 +1455,7 @@ async function afterOAuth(o) {
   if (o.error) { status(o.error === 'access_denied' ? 'ההתחברות בוטלה.' : 'ההתחברות עם Google נכשלה. כדאי לנסות שוב.'); return; }
   if (o.purpose === 'login' || !C.session()) {
     if (!o.idToken) return;
-    try { const j = await C.finishLogin(o.idToken, o.nonce); status(`מחובר כ-${j.email}. מסנכרן…`); }
+    try { const j = await C.finishLogin(o.idToken, o.nonce); status(`מחובר כ-${j.email}. מסנכרן…`); aiInit(); }
     catch (e) { status(e.message); return; }
     const meta = C.syncMeta();
     const remote = await C.pullCloud().catch(() => null);

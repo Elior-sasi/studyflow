@@ -62,11 +62,11 @@ const extra = {
   '/api/push': createPushHandler({ env: accountEnv, store, sender: mock ? async () => 'sent' : undefined }),
   // Mock media: every audio segment becomes a numbered Hebrew sentence; every image becomes a short page.
   '/api/apk': createApkHandler({ fetchImpl: mock ? async () => new Response(JSON.stringify({ body: 'גרסה 2.0.7 (אפליקציה מלאה)', assets: [{ name: 'StudyFlow.apk', size: 4512000, updated_at: '2026-11-29T08:00:00Z', browser_download_url: 'https://github.com/Elior-sasi/studyflow/releases/download/android/StudyFlow.apk' }] })) : fetch }),
-  '/api/media': createMediaHandler({ env: mock ? { GROQ_API_KEY: 'mock', LUMI_ACCESS_CODE: 'test-code' } : process.env, fetchImpl: mock ? (() => { let n = 0; return async url => /transcriptions/.test(url)
+  '/api/media': createMediaHandler({ env: mock ? { GROQ_API_KEY: 'mock', LUMI_ACCESS_CODE: 'test-code', ...accountEnv } : process.env, fetchImpl: mock ? (() => { let n = 0; return async url => /transcriptions/.test(url)
     ? new Response(JSON.stringify({ text: `קטע ${++n}: המרצה הסביר על התפלגות נורמלית וסטיית תקן.` }), { status: 200 })
     : new Response(JSON.stringify({ choices: [{ message: { content: '# עמוד סרוק\nהתפלגות נורמלית היא התפלגות בצורת פעמון.\nתיאור תרשים: עקומת פעמון.' } }] }), { status: 200 }); })() : fetch }),
 };
-const api = createHandler({ env: mock ? { ANTHROPIC_API_KEY: 'mock', LUMI_ACCESS_CODE: 'test-code' } : process.env, fetchImpl: mock ? fakeProvider : fetch });
+const api = createHandler({ env: mock ? { ANTHROPIC_API_KEY: 'mock', LUMI_ACCESS_CODE: 'test-code', ...accountEnv } : process.env, fetchImpl: mock ? fakeProvider : fetch });
 const vercel = JSON.parse(await readFile(join(root, 'vercel.json'), 'utf8'));
 const security = Object.fromEntries(vercel.headers[0].headers.map(h => [h.key, h.value.replace(' upgrade-insecure-requests', '')]));
 

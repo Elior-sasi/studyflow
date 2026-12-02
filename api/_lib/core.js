@@ -42,6 +42,14 @@ export function allowed(env, email) {
   const list = String(env.STUDYFLOW_ALLOWED_EMAILS || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
   return list.includes(String(email).toLowerCase());
 }
+/** Accounts that get the smart Lumi built in, with no access code: signed-in emails listed in
+ *  STUDYFLOW_ALLOWED_EMAILS (the owner, and anyone he adds). */
+export function lumiMember(env, request) {
+  const s = sessionFrom(env, request);
+  if (!s || !s.email) return false;
+  const list = String(env.STUDYFLOW_ALLOWED_EMAILS || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
+  return list.includes(String(s.email).toLowerCase());
+}
 /** How many accounts may keep a cloud copy, so the free database cannot be filled up. */
 export const maxUsers = env => Math.max(1, Number(env.STUDYFLOW_MAX_USERS) || 200);
 
@@ -153,7 +161,7 @@ export function withCors(methods) {
     return new Response(null, { status: 204, headers: {
       'access-control-allow-origin': origin, vary: 'origin', 'access-control-max-age': '600',
       'access-control-allow-methods': Object.keys(methods).join(', ') + ', OPTIONS',
-      'access-control-allow-headers': 'content-type, authorization, x-lumi-code, x-context',
+      'access-control-allow-headers': 'content-type, authorization, x-lumi-code, x-context, x-user-key',
     } });
   };
   return out;

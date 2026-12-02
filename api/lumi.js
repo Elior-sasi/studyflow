@@ -1,4 +1,4 @@
-import { originOk, withCors } from './_lib/core.js';
+import { originOk, withCors, lumiMember } from './_lib/core.js';
 // Lumi server endpoint (Vercel Function, Web Request/Response API).
 // Secrets stay on the server as Vercel environment variables:
 //   LUMI_ACCESS_CODE + GEMINI_API_KEY (Google Gemini)  or  LUMI_ACCESS_CODE + ANTHROPIC_API_KEY (Claude).
@@ -234,8 +234,9 @@ export function createHandler({ env, fetchImpl, now = () => Date.now() }) {
       if (!validateBody(body)) return json(400, { error: 'invalid_request' });
       const ip = (request.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
       if (limited(ip, now())) return json(429, { error: 'rate_limited' });
-      if (!userKey && !sameSecret(body.code, env.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
-      if (body.mode === 'ping' && !body.provider && !userKey) return json(200, { ok: true });
+      const member = !userKey && lumiMember(env, request);
+      if (!userKey && !member && !sameSecret(body.code, env.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
+      if (body.mode === 'ping' && !body.provider && !userKey) return json(200, { ok: true, member });
 
       const req = buildRequest(body);
       // Gemini's strict JSON mode is much slower; short JSON answers are parsed from plain text instead.
