@@ -1,0 +1,29 @@
+name: Voice samples
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tts/**', '.github/workflows/voice.yml']
+jobs:
+  voice:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Edge voices
+        run: |
+          pip install -q edge-tts
+          mkdir -p out
+          for v in he-IL-HilaNeural he-IL-AvriNeural; do
+            for f in tts/*.txt; do n=$(basename "$f" .txt); edge-tts --voice $v --rate=-4% --file "$f" --write-media "out/$n-$v.mp3"; done
+          done
+      - name: Phonikud voice (best effort)
+        continue-on-error: true
+        run: |
+          pip install -q phonikud-tts phonikud-onnx huggingface_hub
+          python - <<'PY'
+          from huggingface_hub import list_repo_files, hf_hub_download
+          print(list_repo_files('Phonikud/phonikud-tts-checkpoints'))
+          PY
+      - uses: actions/upload-artifact@v4
+        with: { name: voice, path: out/ }
