@@ -1,4 +1,4 @@
-const CACHE='studyflow-shell-v41';
+const CACHE='studyflow-shell-v42';
 const CORE=['/','/index.html','/app.mjs','/model.mjs','/content.mjs','/views.mjs','/icons.mjs','/importers.mjs','/local.mjs','/recorder.mjs','/fx.mjs','/ondevice.mjs','/ondevice-worker.mjs','/native.mjs','/cloud.mjs','/style.css','/manifest.webmanifest','/icon.svg','/icon-192.png','/icon-512.png','/icon-maskable-512.png'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',event=>{event.waitUntil(Promise.all([caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('studyflow-')&&key!==CACHE).map(key=>caches.delete(key)))),self.clients.claim()]))});

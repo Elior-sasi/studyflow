@@ -487,7 +487,7 @@ export function more(st, ui, env) {
       : `<p><span class="badge">דרוש קוד גישה</span>${ai.provider ? ' · ' + esc(ai.provider) : ''}</p><form id="ai-form"><label for="ai-code">קוד הגישה של לומי</label><input id="ai-code" name="code" type="password" autocomplete="current-password" maxlength="200" required><p class="hint">הקוד נשמר רק בדפדפן הזה ואינו נכלל בגיבויים.</p><button class="primary">חיבור ובדיקה</button></form>`}
     ${ai.verified ? '' : `<section class="own-key" aria-labelledby="own-h"><h3 id="own-h">${ai.configured ? 'אין לך קוד? ' : ''}חיבור חינמי עם חשבון משלך</h3>
       <ol class="steps-mini">
-        <li>נרשמים ל-Groq בחינם (אפשר עם Google) ולוחצים <b>Create API Key</b>. ${`<a class="button" href="https://console.groq.com/keys" target="_blank" rel="noopener">פתיחת Groq</a>`}</li>
+        <li>נרשמים ל-Groq (אפשר עם Google) ולוחצים <b>Create API Key</b>. ${`<a class="button" href="https://console.groq.com/keys" target="_blank" rel="noopener">פתיחת Groq</a>`}</li>
         <li>מעתיקים את המפתח שנוצר. הוא מתחיל ב-gsk_.</li>
         <li>חוזרים לכאן ולוחצים "הדבקה וחיבור".</li>
       </ol>
@@ -694,6 +694,6 @@ export function welcomeView(st, ui) {
   <section class="card" aria-labelledby="w-free-h"><h2 id="w-free-h">עובד גם בלי אינטרנט</h2>
     <p>אחרי ההתחברות: קורסים, סיכומים ותוכנית, תרגול, אתגרים, משחקים, מצב ריכוז, לומי בגרסה הבסיסית, ותמלול במכשיר אחרי הורדת המודל העברי פעם אחת. הגיבוי מתעדכן כשחוזר החיבור.</p></section>
   <section class="card" aria-labelledby="w-ai-h"><h2 id="w-ai-h">${icon('sparkle')} לומי החכם וקריאת תמונות</h2>
-    <p>אחרי ההתחברות, במסך "עוד": מכניסים פעם אחת קוד גישה, או מפתח Groq אישי בחינם.</p></section>
+    <p>אחרי ההתחברות, במסך "עוד": מכניסים פעם אחת קוד גישה, או מפתח Groq אישי.</p></section>
   <p class="small"><a href="/privacy/">מדיניות פרטיות</a></p>`;
 }
