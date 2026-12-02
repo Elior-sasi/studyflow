@@ -1429,7 +1429,7 @@ async function syncNow({ interactive = false } = {}) {
     if (meta.dirty || rv === 0) {
       const r = await C.pushCloud(rv, state);
       if (r.status === 409) { cloud.busy = false; return conflict(r.body); }
-      if (r.status !== 200) throw Error(r.status === 413 ? 'הנתונים גדולים מדי לסנכרון (מעל 4.5 MB). כדאי להסיר קבצים גדולים.' : 'שמירה בענן נכשלה.');
+      if (r.status !== 200) throw Error(r.status === 413 ? 'הנתונים גדולים מדי לסנכרון (מעל 4.5 MB). כדאי להסיר קבצים גדולים.' : r.status === 507 ? 'הגיבוי בענן מלא כרגע (הגענו למספר המשתמשים המרבי). הנתונים נשמרים בטלפון.' : 'שמירה בענן נכשלה.');
       C.setSyncMeta({ version: r.body.version, dirty: false, at: new Date().toISOString() });
       if (interactive) status('הנתונים נשמרו בענן.');
     } else {

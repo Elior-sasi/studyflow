@@ -23,7 +23,10 @@ test('sessions are signed, expire and cannot be forged', () => {
   assert.equal(readSession(env, forged), null);
   assert.equal(readSession(env, body + '.'), null);
   assert.equal(allowed(env, 'ME@example.com'), true);
-  assert.equal(allowed({}, 'me@example.com'), false, 'no allow list means nobody');
+  assert.equal(allowed({}, 'friend@gmail.com'), true, 'any verified Google account may sign in');
+  assert.equal(allowed({}, ''), false);
+  assert.equal(allowed({ STUDYFLOW_ONLY_ALLOWED: '1', STUDYFLOW_ALLOWED_EMAILS: 'me@example.com' }, 'friend@gmail.com'), false, 'the old allow list still works when switched on');
+  assert.equal(allowed({ STUDYFLOW_ONLY_ALLOWED: '1', STUDYFLOW_ALLOWED_EMAILS: 'me@example.com' }, 'ME@example.com'), true);
 });
 
 test('Google ID tokens must match audience, issuer, expiry and verified email', async () => {
@@ -39,8 +42,10 @@ test('auth endpoint: allow list, nonce and configuration', async () => {
   assert.equal(ok.email, 'me@example.com');
   assert.ok(readSession(env, ok.session));
   assert.equal((await h.POST(req('POST', '/api/auth', { body: { idToken: 'a.b.c', nonce: 'wrong' } }))).status, 401);
-  const stranger = createAuthHandler({ env, fetchImpl: googleOK({ email: 'x@example.com' }) });
-  assert.equal((await stranger.POST(req('POST', '/api/auth', { body: { idToken: 'a.b.c' } }))).status, 403);
+  const friend = createAuthHandler({ env, fetchImpl: googleOK({ email: 'x@example.com' }) });
+  assert.equal((await friend.POST(req('POST', '/api/auth', { body: { idToken: 'a.b.c' } }))).status, 200, 'a friend signs in without being added to a list');
+  const strict = createAuthHandler({ env: { ...env, STUDYFLOW_ONLY_ALLOWED: '1' }, fetchImpl: googleOK({ email: 'x@example.com' }) });
+  assert.equal((await strict.POST(req('POST', '/api/auth', { body: { idToken: 'a.b.c' } }))).status, 403);
   assert.equal((await createAuthHandler({ env: {}, fetchImpl: googleOK({}) }).POST(req('POST', '/api/auth', { body: {} }))).status, 503);
 });
 
@@ -135,4 +140,15 @@ test('the Android app origin may call the APIs (CORS), other origins may not', a
   assert.equal((await routes.OPTIONS(new Request('https://sf.example/api/x', { method: 'OPTIONS', headers: { origin: 'https://evil.example' } }))).status, 403);
   assert.equal(originOk(app), true);
   assert.equal(originOk(evil), false);
+});
+
+test('sync: each account has a private copy, and new accounts stop at the user cap', async () => {
+  const store = memoryStore(), h = createSyncHandler({ env: { ...env, STUDYFLOW_MAX_USERS: '2' }, store });
+  const sa = signSession(env, { sub: 'a', email: 'a@x.com' }), sb = signSession(env, { sub: 'b', email: 'b@x.com' }), sc = signSession(env, { sub: 'c', email: 'c@x.com' });
+  const d = emptyState(); d.courses.push({ id: 'c1', name: 'של א', description: '' });
+  assert.equal((await h.PUT(req('PUT', '/api/sync', { session: sa, body: { baseVersion: 0, data: d } }))).status, 200);
+  assert.deepEqual(await (await h.GET(req('GET', '/api/sync', { session: sb }))).json(), { version: 0, data: null, updatedAt: null }, 'b cannot see a');
+  assert.equal((await h.PUT(req('PUT', '/api/sync', { session: sb, body: { baseVersion: 0, data: emptyState() } }))).status, 200);
+  assert.equal((await h.PUT(req('PUT', '/api/sync', { session: sc, body: { baseVersion: 0, data: emptyState() } }))).status, 507, 'third account is over the cap');
+  assert.equal((await h.PUT(req('PUT', '/api/sync', { session: sa, body: { baseVersion: 1, data: d } }))).status, 200, 'existing accounts keep syncing');
 });

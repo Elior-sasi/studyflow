@@ -432,7 +432,7 @@ export function more(st, ui, env) {
       <div class="actions">${btn(icon('repeat') + ' סנכרון עכשיו', 'sync-now', '', 'primary')}${btn('התנתקות', 'logout', '', 'danger')}</div>`
     : `<p id="sync-h" tabindex="-1">התחברות עם חשבון Google שומרת את הנתונים בענן ומסנכרנת אותם בין הטלפון למחשב. בלי התחברות, הנתונים נשארים רק בדפדפן הזה.</p>
       <div class="actions">${btn(icon('people') + ' התחברות עם Google', 'login', '', 'primary')}</div>
-      <p class="hint">רק חשבונות מורשים יכולים להתחבר. Google יציג אזהרה ש"האפליקציה לא אומתה", כי זו אפליקציה פרטית בשלב בדיקה.</p>`}
+      <p class="hint">כל חשבון Google יכול להתחבר, וכל אחד רואה רק את הנתונים שלו. בייבוא מ-Drive ובסנכרון יומן Google יציג "האפליקציה לא אומתה": לוחצים "מתקדם" ואז "המשך".</p>`}
   </section>
 
   ${env.install === 'installed' ? '' : `<section class="card" aria-labelledby="inst-h"><h2 id="inst-h">התקנה כאפליקציה</h2>
@@ -693,7 +693,7 @@ export function welcomeView(st, ui) {
     <p>צריך פעם אחת קוד גישה, במסך "עוד". מי שקיבל קוד מכניס אותו. אפשר גם להכניס מפתח Groq אישי, בחינם.</p>
     ${ai.verified ? '<p><span class="badge ok">כבר מחובר</span></p>' : `<div class="actions"><a class="button" href="#more" data-action="welcome-go" data-id="ai-h">חיבור לומי החכם</a></div>`}</section>
   <section class="card" aria-labelledby="w-sync-h"><h2 id="w-sync-h">${icon('people')} גיבוי וסנכרון עם Google</h2>
-    <p>התחברות עם חשבון Google, רק אם רוצים גיבוי ושימוש בכמה מכשירים. כרגע זה פתוח רק לחשבונות מורשים.</p>
+    <p>התחברות עם חשבון Google, רק אם רוצים גיבוי ושימוש בכמה מכשירים. כל אחד מקבל גיבוי פרטי משלו.</p>
     <div class="actions"><a class="button" href="#more" data-action="welcome-go" data-id="sync-h">לגיבוי ב-Google</a></div></section>
   <div class="actions">${btn('מתחילים', 'welcome-done', '', 'primary big')}</div>`;
 }

@@ -1,5 +1,5 @@
 // Cloud copy of the user's StudyFlow data with optimistic concurrency (version compare-and-set).
-import { json, sessionFrom, defaultStore, originOk, withCors } from './_lib/core.js';
+import { json, sessionFrom, defaultStore, originOk, withCors, maxUsers } from './_lib/core.js';
 import { validate } from '../model.mjs';
 
 const MAX = 4_500_000;
@@ -31,9 +31,10 @@ export function createSyncHandler({ env, store }) {
         let data;
         try { data = validate(b.data); } catch { return json(400, { error: 'invalid_data' }); }
         const st = await getStore();
-        const saved = await st.put(s.sub, s.email, b.baseVersion, data);
+        const saved = await st.put(s.sub, s.email, b.baseVersion, data, maxUsers(env));
         if (!saved) {
           const cur = await st.get(s.sub);
+          if (!cur && b.baseVersion === 0) return json(507, { error: 'full' });
           return json(409, { error: 'conflict', version: cur?.version || 0, data: cur?.data || null, updatedAt: cur?.updatedAt || null });
         }
         return json(200, saved);

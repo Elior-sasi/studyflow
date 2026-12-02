@@ -44,8 +44,8 @@ Until a provider key and the access code exist, `GET /api/lumi` returns `{"confi
 
 ## Account and sync setup (already configured in production)
 
-- Google Cloud project `gen-lang-client-0175835722` (AI Studio project "StudyFlow"): Google Auth Platform in Testing mode with allow-listed test users, a Web OAuth client (origin and redirect `https://studyflow-elior-sasi.vercel.app`), Drive and Calendar APIs enabled. The client id is public and lives in `cloud.mjs` and `api/_lib/core.js`.
-- Vercel: Neon database `studyflow-sync` (provides `DATABASE_URL`), `STUDYFLOW_ALLOWED_EMAILS` (comma-separated), cron in `vercel.json`.
+- Google Cloud project `gen-lang-client-0175835722` (AI Studio project "StudyFlow"): Google Auth Platform published to production (sign-in asks only for openid/email/profile, which needs no verification; Drive and Calendar scopes show Google's "unverified app" screen and are capped at 100 users), a Web OAuth client (origin and redirect `https://studyflow-elior-sasi.vercel.app`), Drive and Calendar APIs enabled. The client id is public and lives in `cloud.mjs` and `api/_lib/core.js`.
+- Vercel: Neon database `studyflow-sync` (provides `DATABASE_URL`), cron in `vercel.json`. Any verified Google account may sign in and gets its own private row (like TAB); `STUDYFLOW_MAX_USERS` (default 200) caps how many accounts can keep a cloud copy, each copy is limited to 4.5 MB. To go back to an allow list set `STUDYFLOW_ONLY_ALLOWED=1` with `STUDYFLOW_ALLOWED_EMAILS` (comma-separated).
 - Tables `sf_state` and `sf_push` are created automatically on first use.
 
 ## Data and privacy

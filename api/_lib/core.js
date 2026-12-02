@@ -34,10 +34,16 @@ export function sessionFrom(env, request) {
   const h = request.headers.get('authorization') || '';
   return readSession(env, h.startsWith('Bearer ') ? h.slice(7) : '');
 }
+/** Any verified Google account may sign in and gets its own private copy (like TAB). Setting STUDYFLOW_ONLY_ALLOWED=1
+ *  restores the old behaviour: only the emails in STUDYFLOW_ALLOWED_EMAILS. */
 export function allowed(env, email) {
+  if (!email) return false;
+  if (env.STUDYFLOW_ONLY_ALLOWED !== '1') return true;
   const list = String(env.STUDYFLOW_ALLOWED_EMAILS || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
-  return list.length > 0 && list.includes(String(email).toLowerCase());
+  return list.includes(String(email).toLowerCase());
 }
+/** How many accounts may keep a cloud copy, so the free database cannot be filled up. */
+export const maxUsers = env => Math.max(1, Number(env.STUDYFLOW_MAX_USERS) || 200);
 
 // ---------- Google ID token verification (Google's tokeninfo endpoint) ----------
 export async function verifyIdToken(idToken, fetchImpl, now = Date.now()) {
@@ -68,11 +74,11 @@ export function neonStore(sql) {
   return {
     async get(sub) { await init(); const r = await sql.query('SELECT version, data, updated_at FROM sf_state WHERE sub = $1', [sub]); return r[0] ? { version: r[0].version, data: r[0].data, updatedAt: new Date(r[0].updated_at).toISOString() } : null; },
     /** Compare-and-set: succeeds only if the stored version equals base (0 = no row yet). */
-    async put(sub, email, base, data) {
+    async put(sub, email, base, data, cap = Infinity) {
       await init();
       const text = JSON.stringify(data);
       const r = base === 0
-        ? await sql.query('INSERT INTO sf_state (sub, email, version, data) VALUES ($1, $2, 1, $3::jsonb) ON CONFLICT (sub) DO NOTHING RETURNING version, updated_at', [sub, email, text])
+        ? await sql.query('INSERT INTO sf_state (sub, email, version, data) SELECT $1, $2, 1, $3::jsonb WHERE (SELECT count(*) FROM sf_state) < $4 ON CONFLICT (sub) DO NOTHING RETURNING version, updated_at', [sub, email, text, Number.isFinite(cap) ? cap : 2147483647])
         : await sql.query('UPDATE sf_state SET version = version + 1, data = $3::jsonb, email = $2, updated_at = now() WHERE sub = $1 AND version = $4 RETURNING version, updated_at', [sub, email, text, base]);
       return r[0] ? { version: r[0].version, updatedAt: new Date(r[0].updated_at).toISOString() } : null;
     },
@@ -88,9 +94,10 @@ export function memoryStore() {
   const states = new Map(), subs = new Map();
   return {
     async get(sub) { const s = states.get(sub); return s ? structuredClone(s) : null; },
-    async put(sub, email, base, data) {
+    async put(sub, email, base, data, cap = Infinity) {
       const cur = states.get(sub);
       if ((cur?.version || 0) !== base) return null;
+      if (!cur && states.size >= cap) return null;
       const next = { version: base + 1, data: structuredClone(data), updatedAt: new Date().toISOString() };
       states.set(sub, next);
       return { version: next.version, updatedAt: next.updatedAt };
