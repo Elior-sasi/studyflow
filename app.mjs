@@ -121,13 +121,14 @@ function applySettings() {
 // ---------- Routing ----------
 const TABS = [['home', 'בית', 'home'], ['courses', 'קורסים', 'book'], ['plan', 'תוכנית', 'calendar'], ['progress', 'התקדמות', 'chart'], ['more', 'עוד', 'more']];
 const TAB_OF = { home: 'home', lumi: 'home', courses: 'courses', course: 'courses', lesson: 'courses', plan: 'plan', progress: 'progress', more: 'more', practice: 'more', print: 'courses', record: 'courses', welcome: 'home', path: 'courses', map: 'courses', challenge: 'progress', games: 'progress', achievements: 'progress', focus: 'home' };
-function welcomed() { try { return localStorage.getItem('studyflow-welcome') === '1'; } catch { return true; } }
+// Sign-in is required (students change phones; the cloud copy follows the account). The flag is only for local tests.
+function signedInOrTest() { if (C.session()) return true; try { return localStorage.getItem('studyflow-e2e') === '1'; } catch { return false; } }
 function route() {
   let h = location.hash.slice(1);
   try { h = decodeURIComponent(h); } catch { h = ''; } // a malformed link opens the home screen instead of a blank page
   const [name, id = '', extra = ''] = h.split('/');
   let n = TAB_OF[name] ? name : 'home';
-  if (n === 'home' && typeof state !== 'undefined' && !state.courses.length && !welcomed()) n = 'welcome';
+  if (!signedInOrTest()) n = 'welcome';
   return { name: n, id, extra };
 }
 const TITLES = { home: 'בית', lumi: 'לומי', courses: 'הקורסים שלי', course: 'קורס', lesson: 'שיעור', plan: 'התוכנית שלי', progress: 'ההתקדמות שלי', more: 'עוד', practice: 'תרגול', print: 'הדפסה', record: 'הקלטת הרצאה', welcome: 'ברוכים הבאים', path: 'המסלול שלי', map: 'מפת מושגים', challenge: 'אתגר מהיר', games: 'משחקי תרגול', achievements: 'רמות והישגים', focus: 'מצב ריכוז' };
@@ -207,6 +208,7 @@ function render(focus = false) {
   }[r.name];
   if (r.name === 'challenge' && (!ui.challenge || ui.challenge.route !== r.id)) newChallenge(r.id);
   if (r.name !== 'focus') stopAmbient();
+  document.body.classList.toggle('gate', r.name === 'welcome');
   document.body.classList.toggle('focus-screen', r.name === 'focus' && Boolean(session?.focus));
   $('main').innerHTML = view();
   renderTimer();
@@ -893,12 +895,11 @@ const actions = {
     render();
   },
   'lumi-chip': q => sendChat(q),
-  'welcome-done': () => { try { localStorage.setItem('studyflow-welcome', '1'); } catch {} if (location.hash === '#home') render(true); else location.hash = 'home'; },
-  'welcome-go': id => {
-    try { localStorage.setItem('studyflow-welcome', '1'); } catch {}
-    if (location.hash === '#more') render(true); else location.hash = 'more';
-    setTimeout(() => { const t = document.getElementById(id); if (t) { t.scrollIntoView({ block: 'start' }); t.focus({ preventScroll: true }); } }, 300);
+  'welcome-login': () => {
+    if (!navigator.onLine) { status('צריך חיבור לאינטרנט כדי להתחבר בפעם הראשונה.'); return; }
+    C.startGoogleAuth('login', [], '#home');
   },
+
   'challenge-start': id => { newChallenge(id || 'all'); ui.challenge.route = route().id; render(true); },
   'challenge-pick': i => {
     const C = ui.challenge; if (!C || C.done || C.chosen !== null) return;

@@ -43,11 +43,17 @@ const save = () => page.locator('#editor-submit').click();
 test('first run is empty, honest and accessible', async () => {
   await assert.doesNotReject(page.locator('h1').first().waitFor());
   assert.equal(await page.locator('html').getAttribute('dir'), 'rtl');
-  assert.match(await main().innerText(), /בלי שם משתמש ובלי סיסמה/);
-  assert.match(await main().innerText(), /קוד גישה/);
-  assert.match(await main().innerText(), /Google/);
-  await axe('welcome');
-  await page.getByRole('button', { name: 'מתחילים' }).click();
+  // Sign-in is required: every route shows the sign-in screen, without the tab bar
+  assert.match(await main().innerText(), /מתחברים פעם אחת עם Google/);
+  await page.getByRole('button', { name: 'המשך עם Google' }).waitFor();
+  assert.equal(await page.locator('#tabbar').isVisible(), false);
+  assert.equal(await page.getByRole('button', { name: 'מתחילים' }).count(), 0);
+  await go('courses');
+  await page.getByRole('button', { name: 'המשך עם Google' }).waitFor();
+  await axe('sign-in gate');
+  // Local tests continue without a real Google account
+  await page.evaluate(() => localStorage.setItem('studyflow-e2e', '1'));
+  await page.goto(BASE + '/#home'); await page.reload();
   await page.getByRole('button', { name: /הוספת קורס ראשון/ }).waitFor();
   assert.match(await main().innerText(), /עוד אין נתונים/);
   assert.doesNotMatch(await main().innerText(), /\d+%/);

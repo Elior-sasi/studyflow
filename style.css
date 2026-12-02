@@ -507,3 +507,12 @@ html.reduce-motion .lumi-star, html.reduce-motion .lumi-wow, html.reduce-motion 
 .check > span { min-width: 0; overflow-wrap: break-word; }
 .welcome-head { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
 .welcome-head h1 { margin: 0; }
+/* Google's standard light sign-in button */
+.gbtn { display: flex; align-items: center; justify-content: center; gap: .75rem; width: 100%; min-height: 3.25rem; padding: .6rem 1.2rem; border-radius: 999px; background: #fff; color: #1f1f1f; border: 1px solid #dadce0; font: inherit; font-weight: 600; font-size: 1.05rem; cursor: pointer; }
+.gbtn:hover { background: #f4f6fb; }
+.gbtn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.gbtn .g-mark { flex: none; }
+.welcome-login { margin: .9rem 0 1rem; }
+.welcome-login p { text-align: center; margin: .45rem 0 0; }
+@media (forced-colors: active) { .gbtn { border: 1px solid ButtonText; } }
+body.gate #tabbar, body.gate #timer-bar { display: none; }

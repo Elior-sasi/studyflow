@@ -1,7 +1,7 @@
 // Screen renderers. Pure functions of (state, ui) that return HTML strings.
 // Every user-supplied value passes through esc(); formatted lesson text passes through formatBody().
 import { esc, formatBody, diffHTML } from './content.mjs';
-import { icon, lumi, ICON_LABELS, COLOR_LABELS } from './icons.mjs';
+import { icon, lumi, ICON_LABELS, COLOR_LABELS, googleG } from './icons.mjs';
 import {
   COLORS, ICONS, today, weekDates, monthGrid, formatMinutes, noteCards, noteProgress, courseProgress, overallCoverage,
   streak, periodStats, recommend, dayItems, reviewQueue, reviewDue, weeklyReport, stats, upcomingExams, readiness,
@@ -431,7 +431,7 @@ export function more(st, ui, env) {
       <p class="hint">הנתונים נשמרים גם בענן (מסד נתונים פרטי בשרת של האפליקציה) ומתעדכנים אוטומטית בכל מכשיר שמחובר לאותו חשבון. קבצים מצורפים נכללים.</p>
       <div class="actions">${btn(icon('repeat') + ' סנכרון עכשיו', 'sync-now', '', 'primary')}${btn('התנתקות', 'logout', '', 'danger')}</div>`
     : `<p id="sync-h" tabindex="-1">התחברות עם חשבון Google שומרת את הנתונים בענן ומסנכרנת אותם בין הטלפון למחשב. בלי התחברות, הנתונים נשארים רק בדפדפן הזה.</p>
-      <div class="actions">${btn(icon('people') + ' התחברות עם Google', 'login', '', 'primary')}</div>
+      <div class="actions">${googleButton('login')}</div>
       <p class="hint">כל חשבון Google יכול להתחבר, וכל אחד רואה רק את הנתונים שלו. בייבוא מ-Drive ובסנכרון יומן Google יציג "האפליקציה לא אומתה": לוחצים "מתקדם" ואז "המשך".</p>`}
   </section>
 
@@ -683,17 +683,17 @@ function soundPicker(ui) {
     <label for="ambient-vol">עוצמה</label><input id="ambient-vol" type="range" min="0.05" max="1" step="0.05" value="${ui.ambientVol ?? 0.35}"></fieldset>`;
 }
 
+export const googleButton = action => `<button type="button" class="gbtn" data-action="${action}">${googleG(20)}<span>המשך עם Google</span></button>`;
 export function welcomeView(st, ui) {
-  const ai = ui.ai || {};
-  return `<div class="page-head welcome-head">${lumi(110, 'happy')}<div><h1 tabindex="-1">ברוכים הבאים ל-StudyFlow</h1><p class="muted">בלי שם משתמש ובלי סיסמה. הכל נשמר בטלפון שלך.</p></div></div>
-  <section class="card" aria-labelledby="w-free-h"><h2 id="w-free-h">עובד מיד, בלי שום חיבור</h2>
-    <p>קורסים, סיכומים ותוכנית, תרגול, אתגרים, משחקים, מצב ריכוז, לומי בגרסה הבסיסית, ותמלול במכשיר אחרי הורדת המודל העברי פעם אחת.</p></section>
-  <h2 class="section-title">אפשר להוסיף, רק אם רוצים</h2>
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  return `<div class="page-head welcome-head">${lumi(110, 'happy')}<div><h1 tabindex="-1">ברוכים הבאים ל-StudyFlow</h1><p class="muted">מתחברים פעם אחת עם Google, בלי סיסמה חדשה.</p></div></div>
+  <div class="welcome-login">${googleButton('welcome-login')}
+    <p class="small" id="w-login-hint">${offline ? '<b>צריך חיבור לאינטרנט להתחברות הראשונה.</b> אחר כך האפליקציה עובדת גם בלי אינטרנט.' : 'כל החומר שלך נשמר בחשבון, ועובר איתך כשמחליפים טלפון.'}</p></div>
+  <section class="card" aria-labelledby="w-why-h"><h2 id="w-why-h">${icon('people')} למה צריך להתחבר?</h2>
+    <p>קורסים, סיכומים, הקלטות והתקדמות נשמרים בגיבוי פרטי בחשבון Google שלך. מחליפים טלפון, מתחברים, והכל חוזר. רק אתה רואה את הנתונים שלך.</p></section>
+  <section class="card" aria-labelledby="w-free-h"><h2 id="w-free-h">עובד גם בלי אינטרנט</h2>
+    <p>אחרי ההתחברות: קורסים, סיכומים ותוכנית, תרגול, אתגרים, משחקים, מצב ריכוז, לומי בגרסה הבסיסית, ותמלול במכשיר אחרי הורדת המודל העברי פעם אחת. הגיבוי מתעדכן כשחוזר החיבור.</p></section>
   <section class="card" aria-labelledby="w-ai-h"><h2 id="w-ai-h">${icon('sparkle')} לומי החכם וקריאת תמונות</h2>
-    <p>צריך פעם אחת קוד גישה, במסך "עוד". מי שקיבל קוד מכניס אותו. אפשר גם להכניס מפתח Groq אישי, בחינם.</p>
-    ${ai.verified ? '<p><span class="badge ok">כבר מחובר</span></p>' : `<div class="actions"><a class="button" href="#more" data-action="welcome-go" data-id="ai-h">חיבור לומי החכם</a></div>`}</section>
-  <section class="card" aria-labelledby="w-sync-h"><h2 id="w-sync-h">${icon('people')} גיבוי וסנכרון עם Google</h2>
-    <p>התחברות עם חשבון Google, רק אם רוצים גיבוי ושימוש בכמה מכשירים. כל אחד מקבל גיבוי פרטי משלו.</p>
-    <div class="actions"><a class="button" href="#more" data-action="welcome-go" data-id="sync-h">לגיבוי ב-Google</a></div></section>
-  <div class="actions">${btn('מתחילים', 'welcome-done', '', 'primary big')}</div>`;
+    <p>אחרי ההתחברות, במסך "עוד": מכניסים פעם אחת קוד גישה, או מפתח Groq אישי בחינם.</p></section>
+  <p class="small"><a href="/privacy/">מדיניות פרטיות</a></p>`;
 }
