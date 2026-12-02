@@ -68,3 +68,7 @@ Set `CHROME_PATH` if Chrome is not at `/usr/bin/google-chrome`.
 ## Release status
 
 Local-first beta 0.3. See [CHANGELOG.md](CHANGELOG.md), [QA.md](QA.md) for recorded test results and [ROADMAP.md](ROADMAP.md) for remaining scope. Do not describe cloud sync, Drive/Calendar/Moodle integrations, OCR, push notifications or exam-readiness estimates as available.
+
+## Lumi for everyone (shared daily allowance)
+
+Any signed-in account uses the server's AI keys within daily limits; owners listed in `STUDYFLOW_ALLOWED_EMAILS` and access-code holders have none. Defaults: `LUMI_USER_DAILY=20`, `LUMI_POOL_DAILY=300`, `AUDIO_USER_DAILY_SECONDS=3600`, `AUDIO_POOL_DAILY_SECONDS=14400`, `OCR_USER_DAILY=15`, `OCR_POOL_DAILY=150`. Usage rows (`sf_usage`) older than a week are pruned.

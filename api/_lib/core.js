@@ -50,6 +50,32 @@ export function lumiMember(env, request) {
   const list = String(env.STUDYFLOW_ALLOWED_EMAILS || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
   return list.includes(String(s.email).toLowerCase());
 }
+/** Daily limits for signed-in accounts that are not on the owner list. "pool" is what all of them share together;
+ *  the rest of the provider's free daily allowance stays for the owner. Each can be changed with an env variable. */
+export function sharedLimits(env) {
+  const n = (k, d) => Math.max(0, Number(env[k]) || d);
+  return {
+    ai: { user: n('LUMI_USER_DAILY', 20), pool: n('LUMI_POOL_DAILY', 300) },
+    audio: { user: n('AUDIO_USER_DAILY_SECONDS', 3600), pool: n('AUDIO_POOL_DAILY_SECONDS', 14400) },
+    ocr: { user: n('OCR_USER_DAILY', 15), pool: n('OCR_POOL_DAILY', 150) },
+  };
+}
+/** Who is asking: 'owner' (allowed emails, no limits), 'shared' (any other signed-in account, daily limits), or null. */
+export function lumiAccount(env, request) {
+  const s = sessionFrom(env, request);
+  if (!s || !s.email) return null;
+  const list = String(env.STUDYFLOW_ALLOWED_EMAILS || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
+  return { sub: s.sub, owner: list.includes(String(s.email).toLowerCase()) };
+}
+/** Check (and, with amount, record) shared usage. Returns null when allowed, or 'user' / 'pool' when a limit is reached. */
+export async function sharedQuota(store, env, sub, kind, amount = 0, now = new Date()) {
+  const lim = sharedLimits(env)[kind], day = israelDate(now);
+  const u = await store.usage(day, sub, kind);
+  if (u.mine >= lim.user) return 'user';
+  if (u.total >= lim.pool) return 'pool';
+  if (amount) await store.addUsage(day, sub, kind, amount);
+  return null;
+}
 /** How many accounts may keep a cloud copy, so the free database cannot be filled up. */
 export const maxUsers = env => Math.max(1, Number(env.STUDYFLOW_MAX_USERS) || 200);
 
@@ -74,6 +100,7 @@ export function vapidKeys(env) {
 // ---------- Storage ----------
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS sf_state (sub text PRIMARY KEY, email text NOT NULL, version integer NOT NULL, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS sf_usage (day text NOT NULL, sub text NOT NULL, kind text NOT NULL, amount integer NOT NULL DEFAULT 0, PRIMARY KEY (day, sub, kind))`,
   `CREATE TABLE IF NOT EXISTS sf_push (endpoint text PRIMARY KEY, sub text NOT NULL, keys jsonb NOT NULL, hour smallint NOT NULL DEFAULT 7, created_at timestamptz NOT NULL DEFAULT now())`,
 ];
 export function neonStore(sql) {
@@ -93,13 +120,24 @@ export function neonStore(sql) {
     async remove(sub) { await init(); await sql.query('DELETE FROM sf_state WHERE sub = $1', [sub]); await sql.query('DELETE FROM sf_push WHERE sub = $1', [sub]); },
     async addSub(sub, endpoint, keys) { await init(); await sql.query('INSERT INTO sf_push (endpoint, sub, keys) VALUES ($1, $2, $3::jsonb) ON CONFLICT (endpoint) DO UPDATE SET sub = $2, keys = $3::jsonb', [endpoint, sub, JSON.stringify(keys)]); },
     async removeSub(endpoint) { await init(); await sql.query('DELETE FROM sf_push WHERE endpoint = $1', [endpoint]); },
+    /** Daily usage of one account and of everyone together, for a kind ('ai', 'audio', 'ocr'). */
+    async usage(day, sub, kind) {
+      await init();
+      const r = await sql.query('SELECT coalesce(sum(amount), 0)::int AS total, coalesce(sum(amount) FILTER (WHERE sub = $2), 0)::int AS mine FROM sf_usage WHERE day = $1 AND kind = $3', [day, sub, kind]);
+      return { mine: r[0]?.mine || 0, total: r[0]?.total || 0 };
+    },
+    async addUsage(day, sub, kind, amount) {
+      await init();
+      await sql.query('INSERT INTO sf_usage (day, sub, kind, amount) VALUES ($1, $2, $3, $4) ON CONFLICT (day, sub, kind) DO UPDATE SET amount = sf_usage.amount + $4', [day, sub, kind, amount]);
+      if (Math.random() < 0.02) await sql.query("DELETE FROM sf_usage WHERE day < $1", [israelDate(new Date(), -7)]);
+    },
     async subsFor(sub) { await init(); return (await sql.query('SELECT endpoint, keys FROM sf_push WHERE sub = $1', [sub])).map(r => ({ endpoint: r.endpoint, keys: r.keys })); },
     async allSubs() { await init(); return (await sql.query('SELECT p.endpoint, p.keys, p.sub, s.data FROM sf_push p LEFT JOIN sf_state s ON s.sub = p.sub')).map(r => ({ endpoint: r.endpoint, keys: r.keys, sub: r.sub, data: r.data })); },
   };
 }
 /** In-memory store with the same contract, for tests and local development. */
 export function memoryStore() {
-  const states = new Map(), subs = new Map();
+  const states = new Map(), subs = new Map(), usage = new Map();
   return {
     async get(sub) { const s = states.get(sub); return s ? structuredClone(s) : null; },
     async put(sub, email, base, data, cap = Infinity) {
@@ -113,6 +151,8 @@ export function memoryStore() {
     async remove(sub) { states.delete(sub); for (const [k, v] of subs) if (v.sub === sub) subs.delete(k); },
     async addSub(sub, endpoint, keys) { subs.set(endpoint, { sub, endpoint, keys }); },
     async removeSub(endpoint) { subs.delete(endpoint); },
+    async usage(day, sub, kind) { let mine = 0, total = 0; for (const [k, v] of usage) { const [d, s, t] = k.split('|'); if (d === day && t === kind) { total += v; if (s === sub) mine += v; } } return { mine, total }; },
+    async addUsage(day, sub, kind, amount) { const k = [day, sub, kind].join('|'); usage.set(k, (usage.get(k) || 0) + amount); },
     async subsFor(sub) { return [...subs.values()].filter(s => s.sub === sub).map(({ endpoint, keys }) => ({ endpoint, keys })); },
     async allSubs() { return [...subs.values()].map(s => ({ ...s, data: states.get(s.sub)?.data || null })); },
   };

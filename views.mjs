@@ -481,6 +481,7 @@ export function more(st, ui, env) {
 
   <section class="card" aria-labelledby="ai-h"><h2 id="ai-h" tabindex="-1">לומי החכם</h2>
     ${ai.verified && ai.member ? '<p><span class="badge ok">מחובר</span> · כלול בחשבון שלך</p><p>לומי החכם, תמלול בענן וקריאת תמונות פעילים אוטומטית בכל טלפון שבו מתחברים לחשבון.</p>'
+      : ai.verified && ai.shared ? '<p><span class="badge ok">מחובר</span> · כלול בחשבון שלך</p><p>לומי החכם, תמלול בענן וקריאת תמונות פעילים אוטומטית, עם מכסה יומית. כשהיא נגמרת, לומי עונה מהסיכומים במכשיר עד מחר.</p>'
       : ai.verified ? `<p><span class="badge ok">מחובר</span></p><p>שאלות נשלחות לשרת יחד עם קטעים רלוונטיים מהסיכומים שלך בלבד. שום דבר לא נשמר בשרת.</p>${btn('ניתוק מהמכשיר הזה', 'ai-forget', '', 'danger')}`
       : ai.configured === null ? '<p>בודק אם השרת זמין…</p>'
       : !ai.configured ? '<p><span class="badge">לא זמין כרגע</span></p><p>לומי פועל במצב בסיסי, במכשיר עצמו.</p>'
@@ -685,6 +686,6 @@ export function welcomeView(st, ui) {
   <section class="card" aria-labelledby="w-free-h"><h2 id="w-free-h">עובד גם בלי אינטרנט</h2>
     <p>אחרי ההתחברות: קורסים, סיכומים ותוכנית, תרגול, אתגרים, משחקים, מצב ריכוז, לומי בגרסה הבסיסית, ותמלול במכשיר אחרי הורדת המודל העברי פעם אחת. הגיבוי מתעדכן כשחוזר החיבור.</p></section>
   <section class="card" aria-labelledby="w-ai-h"><h2 id="w-ai-h">${icon('sparkle')} לומי החכם וקריאת תמונות</h2>
-    <p>אחרי ההתחברות, במסך "עוד": מכניסים פעם אחת קוד גישה.</p></section>
+    <p>פעיל אוטומטית אחרי ההתחברות, בלי שום הגדרה, עם מכסה יומית. כשהיא נגמרת, לומי עונה מהסיכומים במכשיר עד מחר.</p></section>
   <p class="small"><a href="/privacy/">מדיניות פרטיות</a></p>`;
 }

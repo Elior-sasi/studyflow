@@ -1,4 +1,4 @@
-import { originOk, withCors, lumiMember } from './_lib/core.js';
+import { originOk, withCors, lumiAccount, sharedQuota, defaultStore } from './_lib/core.js';
 // Lumi server endpoint (Vercel Function, Web Request/Response API).
 // Secrets stay on the server as Vercel environment variables:
 //   LUMI_ACCESS_CODE + GEMINI_API_KEY (Google Gemini)  or  LUMI_ACCESS_CODE + ANTHROPIC_API_KEY (Claude).
@@ -211,7 +211,7 @@ async function callProvider(provider, env, req, json, fetchImpl, signal) {
 
 export const USER_KEY = /^gsk_[A-Za-z0-9]{20,80}$/;
 
-export function createHandler({ env, fetchImpl, now = () => Date.now() }) {
+export function createHandler({ env, fetchImpl, now = () => Date.now(), store = null }) {
   const configured = () => Boolean(providerOf(env) && env.LUMI_ACCESS_CODE);
   return {
     async GET() {
@@ -234,9 +234,18 @@ export function createHandler({ env, fetchImpl, now = () => Date.now() }) {
       if (!validateBody(body)) return json(400, { error: 'invalid_request' });
       const ip = (request.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
       if (limited(ip, now())) return json(429, { error: 'rate_limited' });
-      const member = !userKey && lumiMember(env, request);
-      if (!userKey && !member && !sameSecret(body.code, env.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
-      if (body.mode === 'ping' && !body.provider && !userKey) return json(200, { ok: true, member });
+      // Who may use the server keys: the owner's accounts and access-code holders without limits,
+      // any other signed-in account within a shared daily allowance (so the owner's share is never used up).
+      const coded = !userKey && sameSecret(body.code, env.LUMI_ACCESS_CODE);
+      const acct = !userKey && !coded ? lumiAccount(env, request) : null;
+      if (!userKey && !coded && !acct) return json(401, { error: 'unauthorized' });
+      const member = Boolean(acct?.owner), shared = Boolean(acct && !acct.owner);
+      if (body.mode === 'ping' && !body.provider && !userKey) return json(200, { ok: true, member, shared });
+      if (shared) {
+        let over;
+        try { over = await sharedQuota(store || await defaultStore(env), env, acct.sub, 'ai', 1, new Date(now())); } catch { return json(503, { error: 'not_configured' }); }
+        if (over) return json(429, { error: 'daily_quota', scope: over });
+      }
 
       const req = buildRequest(body);
       // Gemini's strict JSON mode is much slower; short JSON answers are parsed from plain text instead.

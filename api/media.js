@@ -1,4 +1,4 @@
-import { originOk, withCors, lumiMember } from './_lib/core.js';
+import { originOk, withCors, lumiAccount, sharedQuota, defaultStore } from './_lib/core.js';
 const USER_KEY = /^gsk_[A-Za-z0-9]{20,80}$/;
 // Lecture transcription (speech to text) and text recognition from images (OCR).
 // POST /api/media?op=transcribe  raw audio body (audio/*), header x-lumi-code. ivrit.ai Hebrew Whisper on RunPod
@@ -38,7 +38,7 @@ export function speechText(d) {
 
 export const OCR_PROMPT = 'העתק במדויק את כל הטקסט שמופיע בתמונה, בסדר הקריאה הנכון (עברית מימין לשמאל). שמור כותרות בשורות נפרדות שמתחילות ב-"# ", ורשימות עם "- ". נוסחאות כתוב בטקסט רגיל קריא (למשל x^2 + 3). אם יש תרשים או גרף, הוסף בסוף שורה אחת שמתחילה ב-"תיאור תרשים:" ומתארת אותו בקצרה. אל תוסיף הסברים משלך, אל תתרגם ואל תשלים טקסט שלא מופיע. אם אין טקסט בתמונה, החזר רק: אין טקסט';
 
-export function createMediaHandler({ env: serverEnv, fetchImpl, now = () => Date.now() }) {
+export function createMediaHandler({ env: serverEnv, fetchImpl, now = () => Date.now(), store = null }) {
   const env = serverEnv;
   const ready = op => Boolean(env.LUMI_ACCESS_CODE && (op === 'transcribe' ? env.GROQ_API_KEY || (env.RUNPOD_API_KEY && env.RUNPOD_ENDPOINT_ID) : env.GEMINI_API_KEY || env.GROQ_API_KEY));
   async function transcribe(request, env) {
@@ -155,12 +155,26 @@ export function createMediaHandler({ env: serverEnv, fetchImpl, now = () => Date
       // A user's own Groq key replaces the server keys (and the access code) for this request only.
       const userKey = request.headers.get('x-user-key') || '';
       if (userKey && !USER_KEY.test(userKey)) return json(400, { error: 'bad_user_key' });
-      const member = !userKey && lumiMember(serverEnv, request);
-      const E = userKey ? { GROQ_API_KEY: userKey, LUMI_ACCESS_CODE: '', USER: true } : member ? { ...serverEnv, USER: true } : serverEnv;
+      // Owner accounts and access-code holders: no limits. Any other signed-in account: a shared daily allowance.
+      const acct = !userKey ? lumiAccount(serverEnv, request) : null;
+      const shared = Boolean(acct && !acct.owner);
+      const E = userKey ? { GROQ_API_KEY: userKey, LUMI_ACCESS_CODE: '', USER: true } : acct ? { ...serverEnv, USER: true } : serverEnv;
+      const quota = async (kind, amount) => {
+        if (!shared) return null;
+        try { const over = await sharedQuota(store || await defaultStore(serverEnv), serverEnv, acct.sub, kind, amount, new Date(now())); return over ? json(429, { error: 'daily_quota', scope: over }) : null; }
+        catch { return json(503, { error: 'not_configured' }); }
+      };
       if (op === 'transcribe') {
-        if (!userKey && !member && !sameSecret(request.headers.get('x-lumi-code') || '', E.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
-        return transcribe(request, E);
+        if (!userKey && !acct && !sameSecret(request.headers.get('x-lumi-code') || '', E.LUMI_ACCESS_CODE)) return json(401, { error: 'unauthorized' });
+        const stop = await quota('audio', 0);
+        if (stop) return stop;
+        const res = await transcribe(request, E);
+        // Segments are recorded at about 32 kbit/s, so the size gives the length closely enough.
+        if (shared && res.ok) await quota('audio', Math.max(1, Math.min(600, Math.ceil(Number(request.headers.get('content-length') || 0) * 8 / 32000))));
+        return res;
       }
+      const stop = await quota('ocr', 1);
+      if (stop) return stop;
       return ocr(request, E);
     },
   };

@@ -563,7 +563,7 @@ function endGame() {
 }
 
 // ---------- Lumi client ----------
-const AI_ERRORS = { not_configured: 'לומי החכם לא זמין כרגע.', unauthorized: 'קוד הגישה שגוי.', rate_limited: 'יותר מדי בקשות. כדאי לנסות שוב בעוד כמה דקות.', provider_busy: 'לומי עמוס כרגע. כדאי לנסות שוב.', provider_error: 'שירות ה-AI החזיר שגיאה.', provider_unreachable: 'לא ניתן להגיע לשירות ה-AI.', invalid_request: 'הבקשה לא תקינה (ייתכן שהטקסט ארוך מדי).', too_large: 'הטקסט ארוך מדי לשליחה.', bad_format: 'התשובה של ה-AI לא הייתה בפורמט הצפוי.', empty_response: 'התקבלה תשובה ריקה.', bad_user_key: 'החיבור של לומי בוטל. צריך להתחבר שוב.' };
+const AI_ERRORS = { daily_quota: 'לומי החכם סיים את המכסה של היום. עד מחר לומי עונה מהסיכומים במכשיר.', not_configured: 'לומי החכם לא זמין כרגע.', unauthorized: 'קוד הגישה שגוי.', rate_limited: 'יותר מדי בקשות. כדאי לנסות שוב בעוד כמה דקות.', provider_busy: 'לומי עמוס כרגע. כדאי לנסות שוב.', provider_error: 'שירות ה-AI החזיר שגיאה.', provider_unreachable: 'לא ניתן להגיע לשירות ה-AI.', invalid_request: 'הבקשה לא תקינה (ייתכן שהטקסט ארוך מדי).', too_large: 'הטקסט ארוך מדי לשליחה.', bad_format: 'התשובה של ה-AI לא הייתה בפורמט הצפוי.', empty_response: 'התקבלה תשובה ריקה.', bad_user_key: 'החיבור של לומי בוטל. צריך להתחבר שוב.' };
 const aiCode = () => { try { return localStorage.getItem(AI_KEY) || ''; } catch { return ''; } };
 const userKey = () => { try { return localStorage.getItem(USER_KEY) || ''; } catch { return ''; } };
 /** Headers that carry the user's own key, when there is one. */
@@ -601,7 +601,7 @@ async function aiInit() {
       try { await callLumi({ mode: 'ping' }); ui.ai.verified = true; ui.ai.provider = 'Groq (המפתח שלך)'; } catch { ui.ai.verified = false; ui.ai.mine = Boolean(userKey()); }
     } else if (ui.ai.configured && (aiCode() || C.session())) {
       // Allowed accounts get the smart Lumi built in; otherwise the access code saved on this phone
-      try { const p = await callLumi({ mode: 'ping' }); ui.ai.verified = true; ui.ai.member = Boolean(p.member); } catch { ui.ai.verified = false; ui.ai.member = false; }
+      try { const p = await callLumi({ mode: 'ping' }); ui.ai.verified = true; ui.ai.member = Boolean(p.member); ui.ai.shared = Boolean(p.shared); } catch { ui.ai.verified = false; ui.ai.member = ui.ai.shared = false; }
     }
     try { const m = await fetch('/api/media', { cache: 'no-store' }).then(x => x.json()); ui.media.transcribe = Boolean(m.transcribe) || ui.ai.mine; ui.media.ocr = Boolean(m.ocr) || ui.ai.mine; } catch { if (ui.ai.mine) ui.media.transcribe = ui.media.ocr = true; }
   } catch {
@@ -618,7 +618,7 @@ async function ocrImage(dataURL) {
   try {
     const r = await fetch('/api/media?op=ocr', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', ...keyHeaders() }, body: JSON.stringify({ code: aiCode(), image: dataURL }) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw Error(j.error === 'unauthorized' ? 'קוד הגישה של לומי שגוי.' : j.error === 'rate_limited' || j.error === 'provider_busy' ? 'שירות זיהוי הטקסט עמוס. נסו שוב בעוד דקה.' : 'זיהוי הטקסט נכשל.');
+    if (!r.ok) throw Error(j.error === 'daily_quota' ? 'המכסה היומית לקריאת תמונות נגמרה. מחר היא מתחדשת.' : j.error === 'unauthorized' ? 'קוד הגישה של לומי שגוי.' : j.error === 'rate_limited' || j.error === 'provider_busy' ? 'שירות זיהוי הטקסט עמוס. נסו שוב בעוד דקה.' : 'זיהוי הטקסט נכשל.');
     return j.text || '';
   } catch (e) { throw e.name === 'AbortError' ? Error('זיהוי הטקסט לא ענה בזמן.') : e; }
   finally { clearTimeout(t); }
@@ -664,7 +664,7 @@ async function transcribeSegment(seg) {
     const r = await fetch('/api/media?op=transcribe', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': seg.blob.type || 'audio/webm', 'x-lumi-code': aiCode(), ...keyHeaders(), 'x-context': encodeURIComponent(('הרצאה בקורס ' + (c?.name || '')).slice(0, 150)) }, body: seg.blob });
     clearTimeout(t);
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw Error(j.error === 'rate_limited' || j.error === 'provider_busy' ? 'השירות עמוס' : j.error === 'unauthorized' ? 'קוד הגישה שגוי' : 'התמלול נכשל');
+    if (!r.ok) throw Error(j.error === 'daily_quota' ? 'המכסה היומית לתמלול בענן נגמרה. אפשר להמשיך עם "תמלול במכשיר", ומחר המכסה מתחדשת' : j.error === 'rate_limited' || j.error === 'provider_busy' ? 'השירות עמוס' : j.error === 'unauthorized' ? 'קוד הגישה שגוי' : 'התמלול נכשל');
     seg.text = j.text || ''; seg.status = 'done'; seg.blob = null; // audio is dropped as soon as it is transcribed
     try { localStorage.setItem('studyflow-rec-draft', JSON.stringify({ courseId: ui.rec.courseId, title: ui.rec.title, segments: ui.rec.segments.map(x => ({ text: x.text || '' })) })); } catch {}
   } catch (e) { seg.status = 'error'; seg.error = e.name === 'AbortError' ? 'לא התקבלה תשובה' : e.message; }

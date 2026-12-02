@@ -105,3 +105,22 @@ test("a user's own Groq key: no access code, only that key is used, never the se
   assert.ok(seen.every(([u, a]) => /groq/.test(u) && a === 'Bearer ' + key), 'only Groq, only with the user key');
   assert.equal((await h.POST(req('transcribe', { headers: { 'content-type': 'audio/webm', 'x-user-key': 'nope' }, body: new Uint8Array(5000) }))).status, 400);
 });
+
+test('other signed-in accounts: cloud transcription and image reading within a daily allowance', async () => {
+  const { signSession, memoryStore } = await import('../api/_lib/core.js');
+  const { createMediaHandler } = await import('../api/media.js');
+  const E = { GROQ_API_KEY: 'k', LUMI_ACCESS_CODE: 'c', DATABASE_URL: 'postgres://x', STUDYFLOW_ALLOWED_EMAILS: 'owner@gmail.com', AUDIO_USER_DAILY_SECONDS: '50', OCR_USER_DAILY: '1' };
+  const fetchImpl = async url => new Response(JSON.stringify(/transcriptions/.test(url) ? { text: 'שלום', segments: [{ text: 'שלום', no_speech_prob: 0.01, avg_logprob: -0.2 }] } : { choices: [{ message: { content: 'טקסט' } }] }), { status: 200 });
+  const h = createMediaHandler({ env: E, fetchImpl, store: memoryStore() });
+  const auth = email => 'Bearer ' + signSession(E, { sub: 's-' + email, email });
+  const audio = email => h.POST(new Request('https://studyflow.example/api/media?op=transcribe', { method: 'POST', headers: { origin: 'https://studyflow.example', 'content-type': 'audio/webm', 'content-length': '240000', authorization: auth(email), 'x-forwarded-for': '10.9.' + Math.random() }, body: new Uint8Array(240000) }));
+  assert.equal((await audio('dan@gmail.com')).status, 200, 'no code needed when signed in');
+  const over = await audio('dan@gmail.com');
+  assert.equal(over.status, 429);
+  assert.equal((await over.json()).error, 'daily_quota');
+  assert.equal((await audio('owner@gmail.com')).status, 200);
+  assert.equal((await audio('owner@gmail.com')).status, 200, 'the owner has no daily limit');
+  const img = () => h.POST(new Request('https://studyflow.example/api/media?op=ocr', { method: 'POST', headers: { origin: 'https://studyflow.example', 'content-type': 'application/json', authorization: auth('dan@gmail.com'), 'x-forwarded-for': '10.8.' + Math.random() }, body: JSON.stringify({ code: '', image: 'data:image/png;base64,' + 'A'.repeat(200) }) }));
+  assert.equal((await img()).status, 200);
+  assert.equal((await img()).status, 429);
+});

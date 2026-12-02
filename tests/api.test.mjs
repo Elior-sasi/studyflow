@@ -28,7 +28,7 @@ test('requires the access code and never calls the provider without it', async (
   assert.equal((await h.POST(post(chat({ code: 'wrong' }), ipHeader()))).status, 401);
   assert.equal(f.calls.length, 0);
   const ok = await h.POST(post({ code: env.LUMI_ACCESS_CODE, mode: 'ping' }, ipHeader()));
-  assert.deepEqual(await ok.json(), { ok: true, member: false });
+  assert.deepEqual(await ok.json(), { ok: true, member: false, shared: false });
   assert.equal(f.calls.length, 0);
 });
 
@@ -225,17 +225,30 @@ test("Lumi with a user's own Groq key: works without the server being configured
   assert.equal((await h.POST(mk('not-a-key', { mode: 'ping' }))).status, 400);
 });
 
-test('allowed accounts get the smart Lumi built in, without an access code', async () => {
-  const { signSession } = await import('../api/_lib/core.js');
-  const E = { ...env, DATABASE_URL: 'postgres://x', STUDYFLOW_ALLOWED_EMAILS: 'owner@gmail.com, friend@gmail.com' };
-  const f = fakeFetch(), h = createHandler({ env: E, fetchImpl: f });
+test('owner accounts unlimited; other signed-in accounts get Lumi automatically within a shared daily allowance', async () => {
+  const { signSession, memoryStore } = await import('../api/_lib/core.js');
+  const E = { ...env, DATABASE_URL: 'postgres://x', STUDYFLOW_ALLOWED_EMAILS: 'owner@gmail.com', LUMI_USER_DAILY: '2', LUMI_POOL_DAILY: '3' };
+  const store = memoryStore(), f = fakeFetch(), h = createHandler({ env: E, fetchImpl: f, store });
   const bearer = email => ({ authorization: 'Bearer ' + signSession(E, { sub: 's-' + email, email }) });
   const ping = { code: '', mode: 'ping', address: 'n' };
-  const owner = await h.POST(post(ping, { ...ipHeader(), ...bearer('Owner@gmail.com') }));
-  assert.equal(owner.status, 200);
-  assert.equal((await owner.json()).member, true);
-  assert.equal((await h.POST(post(chat({ code: '' }), { ...ipHeader(), ...bearer('friend@gmail.com') }))).status, 200, 'a listed friend asks without a code');
-  assert.equal((await h.POST(post(ping, { ...ipHeader(), ...bearer('stranger@gmail.com') }))).status, 401, 'other accounts still need a code');
+  const ask = async email => (await h.POST(post(chat({ code: '' }), { ...ipHeader(), ...bearer(email) }))).status;
+  const owner = await (await h.POST(post(ping, { ...ipHeader(), ...bearer('Owner@gmail.com') }))).json();
+  assert.deepEqual(owner, { ok: true, member: true, shared: false });
+  const dan = await (await h.POST(post(ping, { ...ipHeader(), ...bearer('dan@gmail.com') }))).json();
+  assert.deepEqual(dan, { ok: true, member: false, shared: true }, 'any signed-in account is connected automatically');
+  assert.equal(await ask('dan@gmail.com'), 200);
+  assert.equal(await ask('dan@gmail.com'), 200);
+  const third = await h.POST(post(chat({ code: '' }), { ...ipHeader(), ...bearer('dan@gmail.com') }));
+  assert.equal(third.status, 429);
+  assert.deepEqual(await third.json(), { error: 'daily_quota', scope: 'user' }, 'one account cannot take more than its daily share');
+  assert.equal(await ask('roni@gmail.com'), 200);
+  const pool = await h.POST(post(chat({ code: '' }), { ...ipHeader(), ...bearer('maya@gmail.com') }));
+  assert.equal((await pool.json()).scope, 'pool', 'everyone together stops at the shared pool');
+  for (let i = 0; i < 5; i++) assert.equal(await ask('owner@gmail.com'), 200, 'the owner is never blocked by others');
   assert.equal((await h.POST(post(ping, { ...ipHeader(), authorization: 'Bearer forged.token' }))).status, 401, 'a forged session does not count');
-  assert.equal((await h.POST(post({ ...ping, code: env.LUMI_ACCESS_CODE }, ipHeader()))).status, 200, 'the access code keeps working');
+  assert.equal((await h.POST(post(chat({ code: '' }), ipHeader()))).status, 401, 'not signed in and no code: refused');
+  const calls = f.calls.length;
+  await h.POST(post(chat({ code: '' }), { ...ipHeader(), ...bearer('maya@gmail.com') }));
+  assert.equal(f.calls.length, calls, 'over the limit never reaches the provider');
 });
+
