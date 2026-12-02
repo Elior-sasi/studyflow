@@ -115,7 +115,7 @@ function bubble(m) {
   if (m.mine) return `<div class="bubble mine"><span class="who">אני</span><p>${esc(m.text)}</p></div>`;
   const text = esc(m.text).replace(/\[(\d)\]/g, (all, n) => (m.sources?.[n - 1] ? `<span class="cite">[${n}]</span>` : all));
   const src = m.sources?.length ? `<p class="small"><b>מקורות:</b></p><ul class="small">${m.sources.map((s, i) => `<li><a href="#lesson/${esc(s.noteId)}/${s.card}">[${i + 1}] ${esc(s.label)}</a></li>`).join('')}</ul>` : '';
-  return `<div class="bubble bot ${m.error ? 'error-bubble' : ''}"><span class="who">לומי${m.local ? ' · מקומי' : m.via ? ' · ' + esc(m.via) : ''}</span><p>${text}</p>${src}</div>`;
+  return `<div class="bubble bot ${m.error ? 'error-bubble' : ''}"><span class="who">לומי${m.local ? ' · במכשיר' : ''}</span><p>${text}</p>${src}</div>`;
 }
 
 // ---------- Courses ----------
@@ -373,9 +373,9 @@ export function recordView(st, ui, courseId) {
   return `${head}<section class="card" aria-labelledby="rec-setup-h"><h2 id="rec-setup-h">לפני שמתחילים</h2>
     <label for="rec-title">שם השיעור</label><input id="rec-title" maxlength="200" value="${esc(mine && R.title ? R.title : def)}">
     <fieldset class="choice"><legend>איך לתמלל</legend>
-      ${cloud ? `<label class="check"><input type="radio" name="rec-mode" value="cloud" ${pick === 'cloud' ? 'checked' : ''}> <span><b>הקלטה ותמלול בענן</b><br><span class="muted small">תמלול מדויק ושלם יותר, דורש אינטרנט. כל 4 דקות הקטע נשלח לתמלול בעברית (ivrit.ai, ובגיבוי Groq), ומיד אחר כך נמחק.</span></span></label>` : ''}
+      ${cloud ? `<label class="check"><input type="radio" name="rec-mode" value="cloud" ${pick === 'cloud' ? 'checked' : ''}> <span><b>הקלטה ותמלול בענן</b><br><span class="muted small">תמלול מדויק ושלם יותר, דורש אינטרנט. כל 4 דקות הקטע נשלח לתמלול בעברית ומיד אחר כך נמחק.</span></span></label>` : ''}
       ${phone ? `<label class="check"><input type="radio" name="rec-mode" value="live" ${pick === 'live' ? 'checked' : ''}> <span><b>תמלול חי מהטלפון</b><br><span class="muted small">חינמי, בזיהוי הדיבור של הטלפון. בלי הקלטה, ולפעמים מפספס מילים כשיש שקט או רעש.${ui.native ? ' עובד גם בלי אינטרנט אם חבילת העברית מותקנת בטלפון.' : ''}</span></span></label>` : ''}
-      ${device ? `<label class="check"><input type="radio" name="rec-mode" value="device" ${pick === 'device' ? 'checked' : ''}> <span><b>הקלטה ותמלול במכשיר, בלי אינטרנט</b><br><span class="muted small">מודל עברי קטן (Ozen) שרץ בטלפון עצמו. ההקלטה לא יוצאת מהמכשיר. איטי יותר מהענן, ופחות מדויק ממנו.</span></span></label>
+      ${device ? `<label class="check"><input type="radio" name="rec-mode" value="device" ${pick === 'device' ? 'checked' : ''}> <span><b>הקלטה ותמלול במכשיר, בלי אינטרנט</b><br><span class="muted small">מודל עברי שרץ בטלפון עצמו. ההקלטה לא יוצאת מהמכשיר. איטי יותר מהענן, ופחות מדויק ממנו.</span></span></label>
       <div class="od-status">${odStatus}</div>` : ''}
     </fieldset>
     <label class="check"><input type="checkbox" id="rec-consent" ${mine && R.consent ? 'checked' : ''}> המרצה הסכים/ה להקלטה, או שהמוסד מתיר להקליט</label>
@@ -479,21 +479,11 @@ export function more(st, ui, env) {
     <label for="set-min">אורך יחידת למידה (דקות)</label><input id="set-min" type="number" min="5" max="120" value="${s.minutes}" data-setting="minutes" inputmode="numeric">
   </section>
 
-  <section class="card" aria-labelledby="ai-h"><h2 id="ai-h" tabindex="-1">לומי AI</h2>
-    ${ai.verified && ai.mine ? `<p><span class="badge ok">מחובר עם המפתח שלך</span> · Groq</p><p>לומי, התמלול וזיהוי הטקסט עובדים על החשבון החינמי שלך ב-Groq. המפתח שמור רק בטלפון הזה.</p>${btn('ניתוק מהמכשיר הזה', 'ai-forget', '', 'danger')}`
+  <section class="card" aria-labelledby="ai-h"><h2 id="ai-h" tabindex="-1">לומי החכם</h2>
+    ${ai.verified ? `<p><span class="badge ok">מחובר</span></p><p>שאלות נשלחות לשרת יחד עם קטעים רלוונטיים מהסיכומים שלך בלבד. שום דבר לא נשמר בשרת.</p>${btn('ניתוק מהמכשיר הזה', 'ai-forget', '', 'danger')}`
       : ai.configured === null ? '<p>בודק אם השרת זמין…</p>'
-      : !ai.configured ? `<p><span class="badge">לא מוגדר</span></p><p>השרת של האפליקציה עדיין לא הוגדר עם ספק AI, ולכן לומי פועל במצב מקומי. ${ai.reason ? esc(ai.reason) : ''}</p><p class="hint">להפעלה: ב-Vercel מגדירים את משתני הסביבה GEMINI_API_KEY (או ANTHROPIC_API_KEY) ו-LUMI_ACCESS_CODE - קוד גישה פרטי שמונע שימוש של אחרים במפתח. המפתח נשמר רק בשרת.</p>`
-      : ai.verified ? `<p><span class="badge ok">מחובר ומאומת</span>${ai.provider ? ' · ' + esc(ai.provider) : ''}</p>${/←/.test(ai.provider || '') ? '<p class="hint">אם הספק הראשון עמוס או נכשל, לומי עובר אוטומטית לבא בתור. בכל תשובה כתוב איזה ספק ענה.</p>' : ''}<p>שאלות נשלחות לשרת יחד עם קטעים רלוונטיים מהסיכומים שלך בלבד. שום דבר לא נשמר בשרת.</p>${btn('ניתוק מהמכשיר הזה', 'ai-forget', '', 'danger')}`
-      : `<p><span class="badge">דרוש קוד גישה</span>${ai.provider ? ' · ' + esc(ai.provider) : ''}</p><form id="ai-form"><label for="ai-code">קוד הגישה של לומי</label><input id="ai-code" name="code" type="password" autocomplete="current-password" maxlength="200" required><p class="hint">הקוד נשמר רק בדפדפן הזה ואינו נכלל בגיבויים.</p><button class="primary">חיבור ובדיקה</button></form>`}
-    ${ai.verified ? '' : `<section class="own-key" aria-labelledby="own-h"><h3 id="own-h">${ai.configured ? 'אין לך קוד? ' : ''}חיבור חינמי עם חשבון משלך</h3>
-      <ol class="steps-mini">
-        <li>נרשמים ל-Groq (אפשר עם Google) ולוחצים <b>Create API Key</b>. ${`<a class="button" href="https://console.groq.com/keys" target="_blank" rel="noopener">פתיחת Groq</a>`}</li>
-        <li>מעתיקים את המפתח שנוצר. הוא מתחיל ב-gsk_.</li>
-        <li>חוזרים לכאן ולוחצים "הדבקה וחיבור".</li>
-      </ol>
-      <div class="actions">${btn('הדבקה וחיבור', 'user-key-paste', '', 'primary')}</div>
-      <label for="user-key">או מדביקים כאן ידנית</label><div class="row-input"><input id="user-key" type="password" autocomplete="off" spellcheck="false" dir="ltr" placeholder="gsk_..." maxlength="90">${btn('חיבור', 'user-key-connect', '', '', 'aria-label="חיבור עם המפתח שהודבק"')}</div>
-      <p class="hint">המפתח נשמר רק בטלפון הזה, לא בגיבויים ולא בשרת. השימוש נספר בחשבון ה-Groq שלך.</p></section>`}
+      : !ai.configured ? '<p><span class="badge">לא זמין כרגע</span></p><p>לומי פועל במצב בסיסי, במכשיר עצמו.</p>'
+      : `<p><span class="badge">דרוש קוד גישה</span></p><form id="ai-form"><label for="ai-code">קוד הגישה של לומי</label><input id="ai-code" name="code" type="password" autocomplete="current-password" maxlength="200" required><p class="hint">הקוד נשמר רק בטלפון הזה ואינו נכלל בגיבויים.</p><button class="primary">חיבור ובדיקה</button></form>`}
   </section>
 
   <section class="card" aria-labelledby="int-h"><h2 id="int-h">חיבורים</h2>
@@ -694,6 +684,6 @@ export function welcomeView(st, ui) {
   <section class="card" aria-labelledby="w-free-h"><h2 id="w-free-h">עובד גם בלי אינטרנט</h2>
     <p>אחרי ההתחברות: קורסים, סיכומים ותוכנית, תרגול, אתגרים, משחקים, מצב ריכוז, לומי בגרסה הבסיסית, ותמלול במכשיר אחרי הורדת המודל העברי פעם אחת. הגיבוי מתעדכן כשחוזר החיבור.</p></section>
   <section class="card" aria-labelledby="w-ai-h"><h2 id="w-ai-h">${icon('sparkle')} לומי החכם וקריאת תמונות</h2>
-    <p>אחרי ההתחברות, במסך "עוד": מכניסים פעם אחת קוד גישה, או מפתח Groq אישי.</p></section>
+    <p>אחרי ההתחברות, במסך "עוד": מכניסים פעם אחת קוד גישה.</p></section>
   <p class="small"><a href="/privacy/">מדיניות פרטיות</a></p>`;
 }

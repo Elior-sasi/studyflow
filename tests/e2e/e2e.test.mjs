@@ -190,7 +190,7 @@ test('Lumi: honest local mode, then mocked server AI with access code and cited 
   await page.getByLabel('הודעה ללומי').fill('מה זה שונות?');
   await page.getByRole('button', { name: 'שליחה' }).click();
   await page.locator('.bubble.bot', { hasText: 'מצאתי בסיכומים שלך' }).waitFor();
-  assert.match(await page.locator('#chat-log').innerText(), /לומי · מקומי[\s\S]*פיזור הערכים/);
+  assert.match(await page.locator('#chat-log').innerText(), /לומי · במכשיר[\s\S]*פיזור הערכים/);
   await go('more');
   await page.getByLabel('קוד הגישה של לומי').fill('wrong');
   await page.getByRole('button', { name: 'חיבור ובדיקה' }).click();
@@ -198,12 +198,12 @@ test('Lumi: honest local mode, then mocked server AI with access code and cited 
   assert.match(await page.locator('#status').innerText(), /קוד הגישה שגוי/);
   await page.getByLabel('קוד הגישה של לומי').fill('test-code');
   await page.getByRole('button', { name: 'חיבור ובדיקה' }).click();
-  await page.locator('.badge.ok', { hasText: 'מחובר ומאומת' }).waitFor();
+  await page.locator('.badge.ok', { hasText: 'מחובר' }).waitFor();
   await axe('more/settings');
   await go('lumi');
   await page.getByLabel('הודעה ללומי').fill('מה אומר משפט הגבול המרכזי?');
   await page.getByRole('button', { name: 'שליחה' }).click();
-  await page.locator('.bubble.bot:not(:has-text("מקומי")) a').first().waitFor();
+  await page.locator('.bubble.bot:not(:has-text("במכשיר")) a').first().waitFor();
   const text = await page.locator('#chat-log').innerText();
   assert.match(text, /\[1\]/);
   assert.match(text, /משפט הגבול המרכזי/);
@@ -456,7 +456,7 @@ test('lecture recording: consent, live transcription, saved as a lesson', async 
   await go('more');
   await page.getByLabel('קוד הגישה של לומי').fill('test-code');
   await page.getByRole('button', { name: 'חיבור ובדיקה' }).click();
-  await page.locator('.badge.ok', { hasText: 'מחובר ומאומת' }).waitFor();
+  await page.locator('.badge.ok', { hasText: 'מחובר' }).waitFor();
   await go('courses');
   await page.getByRole('button', { name: 'הכל' }).click();
   await page.locator('a.row-link', { hasText: 'סטטיסטיקה' }).first().click();
@@ -526,25 +526,21 @@ test('text recognition from a photo and from a scanned PDF', async () => {
   assert.match(await main().innerText(), /כרטיס 1 מתוך 2/);
 });
 
-test("own Groq key: a friend connects Lumi with a free account of his own", async () => {
+test('Lumi feels like one product: no AI provider names, only an access code', async () => {
   await go('more');
   await page.getByRole('button', { name: 'ניתוק מהמכשיר הזה' }).click();
-  await page.getByRole('heading', { name: /חיבור חינמי עם חשבון משלך/ }).waitFor();
-  assert.equal(await page.getByRole('link', { name: 'פתיחת Groq' }).getAttribute('href'), 'https://console.groq.com/keys');
-  await axe('own key setup');
-  await page.getByLabel('או מדביקים כאן ידנית').fill('not-a-key');
-  await page.getByRole('button', { name: 'חיבור עם המפתח שהודבק' }).click();
-  assert.match(await page.locator('#status').innerText(), /לא נראה כמו מפתח/);
-  await page.getByLabel('או מדביקים כאן ידנית').fill('gsk_bad' + 'x'.repeat(30));
-  await page.getByRole('button', { name: 'חיבור עם המפתח שהודבק' }).click();
-  await page.locator('#status', { hasText: 'לא תקין' }).waitFor();
-  await page.getByLabel('או מדביקים כאן ידנית').fill('gsk_' + 'g'.repeat(40));
-  await page.getByRole('button', { name: 'חיבור עם המפתח שהודבק' }).click();
-  await page.locator('.badge.ok', { hasText: 'מחובר עם המפתח שלך' }).waitFor();
+  await page.getByLabel('קוד הגישה של לומי').waitFor();
+  assert.doesNotMatch(await main().innerText(), /Groq|Gemini|Anthropic|OpenRouter|ivrit|Ozen|gsk_/i);
+  await page.getByLabel('קוד הגישה של לומי').fill('test-code');
+  await page.getByRole('button', { name: 'חיבור ובדיקה' }).click();
+  await page.locator('.badge.ok', { hasText: 'מחובר' }).waitFor();
+  assert.doesNotMatch(await main().innerText(), /Groq|Gemini|Anthropic|OpenRouter/i);
   await go('lumi');
   await page.getByLabel('הודעה ללומי').fill('מה זה משפט הגבול המרכזי?');
   await page.getByRole('button', { name: 'שליחה' }).click();
-  await page.locator('.bubble.bot', { hasText: 'Groq' }).last().waitFor();
+  await page.locator('.bubble.bot').last().waitFor();
+  await page.waitForTimeout(400);
+  assert.doesNotMatch(await main().innerText(), /Groq|Gemini|Anthropic|OpenRouter/i);
 });
 
 test('download page: version, accessible, and the app does not take it over', async () => {

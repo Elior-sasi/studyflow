@@ -282,7 +282,7 @@ function editNote(courseId, id, prefill = null) {
     <label for="note-import">או ייבוא מקובץ: PDF, מצגת PowerPoint, TXT או Markdown</label><input id="note-import" type="file" accept=".pdf,.pptx,.txt,.md,application/pdf,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.presentationml.presentation">
     <p class="hint">ממצגת PowerPoint נלקחים הכותרות, הנקודות והערות המרצה - כל שקופית הופכת לכרטיס. מ-PDF נלקח הטקסט, וכותרות גדולות פותחות כרטיס.${canOCR() ? ' PDF סרוק עובר זיהוי טקסט.' : ''}</p>
     ${canOCR() ? `<label for="note-ocr">צילום דפים או תמונות (זיהוי טקסט)</label><input id="note-ocr" type="file" accept="image/*" multiple aria-describedby="ocr-hint">
-    <p class="hint" id="ocr-hint">אפשר לצלם דף, לוח או שקופית, או לבחור כמה תמונות. כל תמונה נשלחת לזיהוי טקסט (Gemini, ובגיבוי Groq) והופכת לכרטיס. כדאי לעבור על הטקסט - זיהוי של כתב יד או נוסחאות לא תמיד מדויק.</p>` : '<p class="hint">זיהוי טקסט מתמונות ומ-PDF סרוק דורש את לומי AI (במסך "עוד").</p>'}
+    <p class="hint" id="ocr-hint">אפשר לצלם דף, לוח או שקופית, או לבחור כמה תמונות. כל תמונה נשלחת לזיהוי טקסט והופכת לכרטיס. כדאי לעבור על הטקסט - זיהוי של כתב יד או נוסחאות לא תמיד מדויק.</p>` : '<p class="hint">זיהוי טקסט מתמונות ומ-PDF סרוק דורש את לומי AI (במסך "עוד").</p>'}
     <input type="hidden" name="kind" id="f-kind-note" value="${esc(n?.kind || 'summary')}">`,
   f => {
     const v = { id: (existing && n.id) || M.uid(), courseId: f.get('courseId'), title: f.get('title').trim(), text: f.get('text').trim(), updatedAt: new Date().toISOString(), position: existing && n.text === f.get('text').trim() ? n.position : 0, kind: M.NOTE_KINDS.includes(f.get('kind')) ? f.get('kind') : 'summary' };
@@ -563,7 +563,7 @@ function endGame() {
 }
 
 // ---------- Lumi client ----------
-const AI_ERRORS = { not_configured: 'השרת לא הוגדר עם ספק AI.', unauthorized: 'קוד הגישה שגוי.', rate_limited: 'יותר מדי בקשות. כדאי לנסות שוב בעוד כמה דקות.', provider_busy: 'שירות ה-AI עמוס כרגע. כדאי לנסות שוב.', provider_error: 'שירות ה-AI החזיר שגיאה.', provider_unreachable: 'לא ניתן להגיע לשירות ה-AI.', invalid_request: 'הבקשה לא תקינה (ייתכן שהטקסט ארוך מדי).', too_large: 'הטקסט ארוך מדי לשליחה.', bad_format: 'התשובה של ה-AI לא הייתה בפורמט הצפוי.', empty_response: 'התקבלה תשובה ריקה.', bad_user_key: 'מפתח ה-Groq לא תקין או בוטל.' };
+const AI_ERRORS = { not_configured: 'לומי החכם לא זמין כרגע.', unauthorized: 'קוד הגישה שגוי.', rate_limited: 'יותר מדי בקשות. כדאי לנסות שוב בעוד כמה דקות.', provider_busy: 'לומי עמוס כרגע. כדאי לנסות שוב.', provider_error: 'שירות ה-AI החזיר שגיאה.', provider_unreachable: 'לא ניתן להגיע לשירות ה-AI.', invalid_request: 'הבקשה לא תקינה (ייתכן שהטקסט ארוך מדי).', too_large: 'הטקסט ארוך מדי לשליחה.', bad_format: 'התשובה של ה-AI לא הייתה בפורמט הצפוי.', empty_response: 'התקבלה תשובה ריקה.', bad_user_key: 'החיבור של לומי בוטל. צריך להתחבר שוב.' };
 const aiCode = () => { try { return localStorage.getItem(AI_KEY) || ''; } catch { return ''; } };
 const userKey = () => { try { return localStorage.getItem(USER_KEY) || ''; } catch { return ''; } };
 /** Headers that carry the user's own key, when there is one. */
@@ -605,7 +605,7 @@ async function aiInit() {
     try { const m = await fetch('/api/media', { cache: 'no-store' }).then(x => x.json()); ui.media.transcribe = Boolean(m.transcribe) || ui.ai.mine; ui.media.ocr = Boolean(m.ocr) || ui.ai.mine; } catch { if (ui.ai.mine) ui.media.transcribe = ui.media.ocr = true; }
   } catch {
     ui.ai.configured = false;
-    ui.ai.reason = navigator.onLine ? 'שרת ה-AI לא נמצא בכתובת הזו.' : 'אין כרגע חיבור לרשת.';
+    ui.ai.reason = navigator.onLine ? 'השרת של לומי לא זמין.' : 'אין כרגע חיבור לרשת.';
   }
   if (['more', 'lumi', 'home', 'lesson', 'record', 'course'].includes(route().name) && !$('editor').open) render();
 }
@@ -951,23 +951,7 @@ const actions = {
     render(true);
   },
   'ai-forget': () => { try { localStorage.removeItem(AI_KEY); localStorage.removeItem(USER_KEY); } catch {} ui.ai.verified = false; ui.ai.mine = false; aiInit(); render(); status('לומי AI נותק במכשיר הזה.'); },
-  'user-key-paste': async () => {
-    let t = '';
-    try { t = (await navigator.clipboard.readText()).trim(); } catch {}
-    if (!t) { status('לא הצלחתי לקרוא את הלוח. אפשר להדביק את המפתח בשדה ידנית.'); $('user-key')?.focus(); return; }
-    if ($('user-key')) $('user-key').value = t;
-    await actions['user-key-connect']();
-  },
-  'user-key-connect': async () => {
-    const k = ($('user-key')?.value || '').trim();
-    if (!/^gsk_[A-Za-z0-9]{20,80}$/.test(k)) { status('זה לא נראה כמו מפתח של Groq. מפתח מתחיל ב-gsk_ וארוך.'); $('user-key')?.focus(); return; }
-    status('בודק את המפתח מול Groq…');
-    await callLumi({ mode: 'ping' }, '', k);
-    try { localStorage.setItem(USER_KEY, k); } catch {}
-    Object.assign(ui.ai, { verified: true, mine: true, provider: 'Groq (המפתח שלך)' });
-    ui.media.transcribe = ui.media.ocr = true;
-    render(); status('לומי AI מחובר עם המפתח שלך.');
-  },
+
   'ai-improve': async id => {
     const n = state.notes.find(x => x.id === id);
     if (!n) return;
