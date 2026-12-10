@@ -268,7 +268,14 @@ function requireCourse() { if (!state.courses.length) throw Error('יש להוס
 function editCourse(id) {
   const c = state.courses.find(x => x.id === id);
   openEditor(c ? 'עריכת קורס' : 'קורס חדש', V.courseFields(state, c), f => {
-    const v = { id: c?.id || M.uid(), name: f.get('name').trim(), instructor: f.get('instructor').trim(), description: f.get('description').trim(), color: f.get('color') || 'blue', icon: f.get('icon') || 'book', archived: c?.archived || false, examDate: f.get('examDate') || '' };
+    const lectures = [];
+    for (let day = 0; day < 7; day++) if (f.get('lec-' + day)) lectures.push({ day, time: f.get('lec-time-' + day) || '' });
+    if (lectures.some(l => !l.time)) throw Error('לכל יום הרצאה שסומן צריך שעה.');
+    const numOrNull = (k, min, max, label) => { const x = String(f.get(k) || '').trim(); if (!x) return null; const n = Number(x); if (!Number.isFinite(n) || n < min || n > max) throw Error(label); return n; };
+    const credits = numOrNull('credits', 0.5, 30, 'נקודות זכות: מספר בין 0.5 ל-30.'), grade = numOrNull('grade', 0, 100, 'ציון: מספר בין 0 ל-100.');
+    const changed = JSON.stringify(lectures) !== JSON.stringify(c?.lectures || []);
+    const v = { id: c?.id || M.uid(), name: f.get('name').trim(), instructor: f.get('instructor').trim(), description: f.get('description').trim(), color: f.get('color') || 'blue', icon: f.get('icon') || 'book', archived: c?.archived || false, examDate: f.get('examDate') || '', ext: c?.ext || '',
+      lectures, lecturesFrom: lectures.length ? (changed && !c?.lecturesFrom ? M.today() : c?.lecturesFrom || M.today()) : '', credits, grade };
     if (!v.name) throw Error('יש להזין שם לקורס.');
     commit(d => { if (c) d.courses[findIndex(d.courses, c.id, 'הקורס הוסר בחלון אחר.')] = v; else d.courses.push(v); });
     if (!c) location.hash = 'course/' + v.id;
@@ -329,13 +336,24 @@ function editTask(id, preset = {}) {
     <label for="f-time">שעה (רשות)</label><input id="f-time" name="time" type="time" value="${esc(t?.time)}">
     <label for="f-date">מועד הגשה / מבחן (רשות)</label><input id="f-date" name="date" type="date" value="${esc(t?.date)}">
     <label for="f-minutes">זמן מתוכנן בדקות</label><input id="f-minutes" name="minutes" type="number" inputmode="numeric" required min="5" max="480" value="${t?.minutes || (preset.kind === 'break' ? 10 : state.settings.minutes)}">
+    <label class="check"><input type="checkbox" name="repeat" value="weekly" ${t?.repeat === 'weekly' || preset.repeat === 'weekly' ? 'checked' : ''}> <span>חוזרת כל שבוע<br><span class="muted small">כשמסמנים שבוצעה, נוספת לבד אותה משימה לשבוע הבא. צריך יום ביצוע או מועד הגשה.</span></span></label>
     ${t ? `<div class="actions">${`<button type="button" class="danger" data-action="delete-task" data-id="${esc(t.id)}">${icon('trash')} מחיקה</button>`}</div>` : ''}`,
   f => {
-    const v = { id: t?.id || M.uid(), kind: f.get('kind'), courseId: f.get('courseId'), title: f.get('title').trim(), planned: f.get('planned'), time: f.get('time'), date: f.get('date'), minutes: Number(f.get('minutes')), done: t?.done || false, doneAt: t?.doneAt || '', ext: t?.ext || '', auto: false };
+    const v = { id: t?.id || M.uid(), kind: f.get('kind'), courseId: f.get('courseId'), title: f.get('title').trim(), planned: f.get('planned'), time: f.get('time'), date: f.get('date'), minutes: Number(f.get('minutes')), done: t?.done || false, doneAt: t?.doneAt || '', ext: t?.ext || '', auto: false, repeat: f.get('repeat') === 'weekly' ? 'weekly' : '' };
+    if (v.repeat && !v.date && !v.planned) throw Error('משימה שבועית צריכה יום ביצוע או מועד הגשה, כדי לדעת מתי היא חוזרת.');
     if (!v.courseId && v.kind !== 'break') throw Error('יש לבחור קורס (רק הפסקה יכולה להיות ללא קורס).');
     commit(d => { if (t) d.tasks[findIndex(d.tasks, t.id, 'המשימה הוסרה בחלון אחר.')] = v; else d.tasks.push(v); });
     return t ? 'עודכן.' : 'נוסף לתוכנית.';
   });
+}
+function markLecture(key, present) {
+  const [courseId, date] = String(key).split('|');
+  const c = state.courses.find(x => x.id === courseId);
+  if (!c) return;
+  commit(d => { M.markAttendance(d, courseId, date, present); });
+  render();
+  const r = state.attendance.find(x => x.courseId === courseId && x.date === date), t = r && state.tasks.find(x => x.id === r.taskId);
+  status(present ? `סומן: היית בהרצאה ב${c.name}.` : `נוספה משימה: ${t ? t.title : 'השלמת הרצאה'}, עד ${t ? V.fmtDate(t.date, { weekday: 'long', day: 'numeric', month: 'numeric' }) : 'ההרצאה הבאה'}.`, { undo: true });
 }
 function editQuestion(courseId, id) {
   requireCourse();
@@ -822,10 +840,12 @@ const actions = {
   'task-on-date': d => editTask('', { planned: d || '' }),
   'break-on-date': d => editTask('', { planned: d, kind: 'break' }),
   'delete-task': id => deleteItem('tasks', id, 'המשימה'),
+  'att-yes': key => markLecture(key, true),
+  'att-no': key => markLecture(key, false),
   'toggle-task': id => {
-    commit(d => { const t = d.tasks.find(x => x.id === id); if (t) { t.done = !t.done; t.doneAt = t.done ? M.today() : ''; } });
+    commit(d => M.toggleTask(d, id));
     const t = state.tasks.find(x => x.id === id);
-    render(); status(t?.done ? `"${t.title}" סומנה כבוצעה.` : 'הסימון בוטל.', { undo: true });
+    render(); status(t?.done ? `"${t.title}" סומנה כבוצעה.${t.repeat === 'weekly' ? ' אותה משימה נוספה לשבוע הבא.' : ''}` : 'הסימון בוטל.', { undo: true });
   },
   'auto-plan': () => {
     const p = M.autoPlan(state);
@@ -1536,14 +1556,15 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') { e.preventDefault(); act(() => actions['card-next']()); }
   if (e.key === 'ArrowRight') { e.preventDefault(); act(() => actions['card-prev']()); }
 });
-const SETTING_TYPES = { font: Number, dailyGoal: Number, minutes: Number, speechRate: Number, contrast: 'bool', fx: 'bool', motion: 'motion', theme: String, address: String, name: 'text', institution: 'text' };
+const SETTING_TYPES = { font: Number, dailyGoal: Number, minutes: Number, speechRate: Number, contrast: 'bool', fx: 'bool', motion: 'motion', theme: String, address: String, name: 'text', institution: 'text', reminderTime: 'time', targetAvg: 'target' };
 document.addEventListener('change', async e => {
   const el = e.target;
   try {
     if (el.dataset.setting) {
       const k = el.dataset.setting, type = SETTING_TYPES[k];
-      let v = type === 'bool' ? el.checked : type === 'motion' ? (el.checked ? 'reduce' : 'system') : type === 'text' ? el.value.trim() : type(el.value);
-      if (type === Number && !el.checkValidity()) throw Error(`הערך צריך להיות בין ${el.min} ל-${el.max}.`);
+      let v = type === 'bool' ? el.checked : type === 'motion' ? (el.checked ? 'reduce' : 'system') : type === 'text' ? el.value.trim() : type === 'time' ? el.value : type === 'target' ? (el.value.trim() === '' ? null : Number(el.value)) : type(el.value);
+      if ((type === Number || type === 'target') && !el.checkValidity()) throw Error(`הערך צריך להיות בין ${el.min} ל-${el.max}.`);
+      if (type === 'time' && !/^\d{2}:\d{2}$/.test(v)) throw Error('צריך לבחור שעה.');
       commit(d => { d.settings[k] = v; }, { undo: false });
       render();
       status('ההגדרה נשמרה.');

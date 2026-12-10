@@ -8,7 +8,8 @@ export const ICONS = ['chart', 'flask', 'brain', 'people', 'book', 'code', 'glob
 export const TASK_KINDS = ['assignment', 'study', 'exam', 'break'];
 export const GAME_KINDS = ['challenge', 'flip', 'match'];
 export const NOTE_KINDS = ['summary', 'slides', 'podcast', 'import', 'lecture'];
-const LISTS = { courses: 100, notes: 1000, materials: 200, tasks: 2000, questions: 2000, sessions: 10000, reviews: 10000, glossary: 2000, reads: 40000, games: 5000 };
+const LISTS = { courses: 100, notes: 1000, materials: 200, tasks: 2000, questions: 2000, sessions: 10000, reviews: 10000, glossary: 2000, reads: 40000, games: 5000, attendance: 5000 };
+export const WEEKDAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 
 export const uid = () => crypto.randomUUID();
 
@@ -31,10 +32,10 @@ function addDays(date, n) {
 }
 
 export function defaultSettings() {
-  return { font: 17, contrast: false, minutes: 20, dailyGoal: 30, address: 'n', name: '', institution: '', speechRate: 1, theme: 'dark', motion: 'system', continuous: false, shabbat: false, fx: true };
+  return { font: 17, contrast: false, minutes: 20, dailyGoal: 30, address: 'n', name: '', institution: '', speechRate: 1, theme: 'dark', motion: 'system', continuous: false, shabbat: false, fx: true, reminderTime: '07:30', targetAvg: null };
 }
 export function emptyState() {
-  return { version: VERSION, courses: [], notes: [], materials: [], tasks: [], questions: [], sessions: [], reviews: [], glossary: [], reads: [], games: [], settings: defaultSettings() };
+  return { version: VERSION, courses: [], notes: [], materials: [], tasks: [], questions: [], sessions: [], reviews: [], glossary: [], reads: [], games: [], attendance: [], settings: defaultSettings() };
 }
 
 const fail = () => { throw Error('מבנה הנתונים אינו תקין. הנתונים הקיימים לא הוחלפו.'); };
@@ -61,6 +62,7 @@ export function validate(input) {
   if (!d || d.version !== VERSION) fail();
   d.reads ??= [];
   d.games ??= [];
+  d.attendance ??= [];
   for (const [k, max] of Object.entries(LISTS)) if (!list(d, k, max)) fail();
   const ids = new Set();
   for (const k of Object.keys(LISTS)) for (const x of d[k]) {
@@ -72,7 +74,12 @@ export function validate(input) {
 
   for (const c of d.courses) {
     c.instructor ??= ''; c.color ??= 'blue'; c.icon ??= 'book'; c.archived ??= false; c.examDate ??= ''; c.ext ??= '';
+    c.lectures ??= []; c.lecturesFrom ??= ''; c.credits ??= null; c.grade ??= null;
     if (!str(c.ext, 300)) fail();
+    if (!(Array.isArray(c.lectures) && c.lectures.length <= 14 && c.lectures.every(l => l && Number.isInteger(l.day) && num(l.day, 0, 6) && validTime(l.time) && l.time !== ''))) fail();
+    if (!(c.lecturesFrom === '' || validDate(c.lecturesFrom))) fail();
+    if (!(c.credits === null || num(c.credits, 0.5, 30)) || !(c.grade === null || num(c.grade, 0, 100))) fail();
+    c.lectures = c.lectures.map(l => ({ day: l.day, time: l.time }));
     if (!(str(c.name, 150) && c.name.trim() && str(c.description, 1000) && str(c.instructor, 150) && COLORS.includes(c.color) && ICONS.includes(c.icon) && typeof c.archived === 'boolean' && (c.examDate === '' || validDate(c.examDate)))) fail();
   }
   for (const n of d.notes) {
@@ -82,8 +89,8 @@ export function validate(input) {
     if (!(belongs(n) && str(n.title, 200) && n.title.trim() && str(n.text, 200000) && str(n.updatedAt, 40) && Number.isFinite(Date.parse(n.updatedAt)) && okVersions && Number.isInteger(n.position) && num(n.position, 0, 400))) fail();
   }
   for (const t of d.tasks) {
-    t.kind ??= 'assignment'; t.time ??= ''; t.doneAt ??= ''; t.ext ??= ''; t.auto ??= false;
-    if (!str(t.ext, 300) || typeof t.auto !== 'boolean') fail();
+    t.kind ??= 'assignment'; t.time ??= ''; t.doneAt ??= ''; t.ext ??= ''; t.auto ??= false; t.repeat ??= '';
+    if (!str(t.ext, 300) || typeof t.auto !== 'boolean' || !['', 'weekly'].includes(t.repeat)) fail();
     const courseOk = t.kind === 'break' ? (t.courseId === '' || belongs(t)) : belongs(t);
     if (!(courseOk && str(t.title, 200) && t.title.trim() && (!t.date || validDate(t.date)) && typeof t.done === 'boolean' && num(t.minutes, 5, 480) && (!t.planned || validDate(t.planned)) && TASK_KINDS.includes(t.kind) && validTime(t.time) && (t.doneAt === '' || validDate(t.doneAt)))) fail();
   }
@@ -100,22 +107,29 @@ export function validate(input) {
   const notes = new Map(d.notes.map(n => [n.id, n]));
   if (!d.reads.every(r => notes.get(r.noteId)?.courseId === r.courseId && str(r.card, 16) && /^[0-9a-f]{8}$/.test(r.card) && validDate(r.date))) fail();
   if (!d.games.every(g => (g.courseId === '' || belongs(g)) && GAME_KINDS.includes(g.kind) && validDate(g.date) && Number.isInteger(g.score) && Number.isInteger(g.total) && num(g.total, 1, 100) && num(g.score, 0, g.total) && Number.isInteger(g.points) && num(g.points, 0, 5000))) fail();
+  const taskIds = new Set(d.tasks.map(t => t.id));
+  for (const r of d.attendance) {
+    r.taskId ??= '';
+    if (!(belongs(r) && validDate(r.date) && typeof r.present === 'boolean' && str(r.taskId, 100))) fail();
+    if (r.taskId && !taskIds.has(r.taskId)) r.taskId = '';
+  }
 
   const s = { ...defaultSettings(), ...(d.settings || {}) };
-  if (!(num(s.font, 16, 40) && typeof s.contrast === 'boolean' && num(s.minutes, 5, 120) && num(s.dailyGoal, 5, 480) && ['m', 'f', 'n'].includes(s.address) && str(s.name, 150) && str(s.institution, 150) && num(s.speechRate, 0.5, 2) && ['dark', 'light'].includes(s.theme) && ['system', 'reduce'].includes(s.motion) && typeof s.continuous === 'boolean' && typeof s.shabbat === 'boolean' && typeof s.fx === 'boolean')) fail();
+  if (!(num(s.font, 16, 40) && typeof s.contrast === 'boolean' && num(s.minutes, 5, 120) && num(s.dailyGoal, 5, 480) && ['m', 'f', 'n'].includes(s.address) && str(s.name, 150) && str(s.institution, 150) && num(s.speechRate, 0.5, 2) && ['dark', 'light'].includes(s.theme) && ['system', 'reduce'].includes(s.motion) && typeof s.continuous === 'boolean' && typeof s.shabbat === 'boolean' && typeof s.fx === 'boolean' && validTime(s.reminderTime) && s.reminderTime !== '' && (s.targetAvg === null || num(s.targetAvg, 40, 100)))) fail();
 
   // Copy only known fields. Unknown properties never reach application state.
   const keys = {
-    courses: ['id', 'name', 'description', 'instructor', 'color', 'icon', 'archived', 'examDate', 'ext'],
+    courses: ['id', 'name', 'description', 'instructor', 'color', 'icon', 'archived', 'examDate', 'ext', 'lectures', 'lecturesFrom', 'credits', 'grade'],
     notes: ['id', 'courseId', 'title', 'text', 'updatedAt', 'versions', 'position', 'kind'],
     materials: ['id', 'courseId', 'title', 'kind', 'url', 'data', 'filename'],
-    tasks: ['id', 'courseId', 'title', 'date', 'planned', 'minutes', 'done', 'kind', 'time', 'doneAt', 'ext', 'auto'],
+    tasks: ['id', 'courseId', 'title', 'date', 'planned', 'minutes', 'done', 'kind', 'time', 'doneAt', 'ext', 'auto', 'repeat'],
     questions: ['id', 'courseId', 'prompt', 'answer'],
     sessions: ['id', 'courseId', 'minutes', 'date'],
     reviews: ['id', 'questionId', 'correct', 'date'],
     glossary: ['id', 'courseId', 'term', 'original', 'definition'],
     reads: ['id', 'noteId', 'courseId', 'card', 'date'],
     games: ['id', 'courseId', 'kind', 'date', 'score', 'total', 'points'],
+    attendance: ['id', 'courseId', 'date', 'present', 'taskId'],
   };
   const out = { version: VERSION };
   for (const k of Object.keys(LISTS)) out[k] = d[k].map(x => {
@@ -151,7 +165,7 @@ export function migrate(old) {
 export function removeCourse(d, id) {
   const next = structuredClone(d);
   const qs = new Set(next.questions.filter(q => q.courseId === id).map(q => q.id));
-  for (const k of ['courses', 'notes', 'materials', 'tasks', 'questions', 'sessions', 'glossary', 'reads', 'games']) {
+  for (const k of ['courses', 'notes', 'materials', 'tasks', 'questions', 'sessions', 'glossary', 'reads', 'games', 'attendance']) {
     next[k] = next[k].filter(x => (k === 'courses' ? x.id !== id : x.courseId !== id));
   }
   next.reviews = next.reviews.filter(r => !qs.has(r.questionId));
@@ -522,10 +536,14 @@ export function dailyDigest(data, today, tomorrow) {
   ])];
   const parts = [];
   if (exams.length) parts.push(exams.join(', '));
+  const lectures = (data.courses || []).flatMap(c => lecturesOn(c, today).map(l => `${c.name} ${l.time}`));
+  if (lectures.length) parts.push('הרצאות היום: ' + lectures.slice(0, 4).join(', '));
   if (dueToday.length) parts.push('להגשה היום: ' + dueToday.slice(0, 3).join(', '));
   if (dueTomorrow.length) parts.push('להגשה מחר: ' + dueTomorrow.slice(0, 3).join(', '));
   if (planned.length) parts.push('מתוכנן להיום: ' + planned.slice(0, 3).join(', '));
   if (late) parts.push(late === 1 ? 'משימה אחת באיחור' : `${late} משימות באיחור`);
+  const makeups = (data.attendance || []).filter(r => !r.present && !(data.tasks.find(t => t.id === r.taskId)?.done)).length;
+  if (makeups) parts.push(makeups === 1 ? 'הרצאה אחת להשלמה' : `${makeups} הרצאות להשלמה`);
   return parts.length ? { title: 'StudyFlow - התוכנית להיום', body: parts.join(' · ').slice(0, 300) } : null;
 }
 
@@ -635,4 +653,100 @@ export function conceptMap(d, noteId) {
       return { id: c.id, index: c.index, title: c.title || n.title, seen, terms: [...terms].slice(0, 6).map(t => ({ term: t, state: termState(t) || (seen ? 'seen' : 'new') })) };
     }),
   };
+}
+
+// ---------- Weekly repeating tasks ----------
+/** Marks a task done or not done. A weekly task that is completed creates its next week's copy (once). */
+export function toggleTask(d, id, date = today()) {
+  const t = d.tasks.find(x => x.id === id);
+  if (!t) return;
+  t.done = !t.done; t.doneAt = t.done ? date : '';
+  if (!t.done || t.repeat !== 'weekly') return;
+  const date2 = t.date ? addDays(t.date, 7) : '', planned2 = t.planned ? addDays(t.planned, 7) : '';
+  if (!date2 && !planned2) return;
+  if (d.tasks.some(x => x.repeat === 'weekly' && x.courseId === t.courseId && x.title === t.title && x.date === date2 && x.planned === planned2)) return;
+  d.tasks.push({ ...t, id: uid(), date: date2, planned: planned2, done: false, doneAt: '', ext: '', auto: false });
+}
+
+// ---------- Lecture timetable, attendance and make-ups ----------
+const weekday = date => new Date(date + 'T12:00:00').getDay();
+/** Lectures of a course on a given date, earliest first. */
+export function lecturesOn(c, date) {
+  if (!c?.lectures?.length || c.archived || (c.lecturesFrom && date < c.lecturesFrom)) return [];
+  const w = weekday(date);
+  return c.lectures.filter(l => l.day === w).sort((a, b) => a.time.localeCompare(b.time));
+}
+/** The next lecture date strictly after `date` (or '' when the course has no timetable). */
+export function nextLectureDate(c, date) {
+  if (!c?.lectures?.length) return '';
+  for (let i = 1; i <= 7; i++) { const x = addDays(date, i); if (c.lectures.some(l => l.day === weekday(x))) return x; }
+  return '';
+}
+/** All lectures of the day across courses, with their attendance mark if there is one. */
+export function todayLectures(d, date = today()) {
+  const out = [];
+  for (const c of d.courses) for (const l of lecturesOn(c, date)) {
+    out.push({ course: c, date, time: l.time, mark: d.attendance.find(r => r.courseId === c.id && r.date === date) || null });
+  }
+  return out.sort((a, b) => a.time.localeCompare(b.time));
+}
+/** Lectures that already took place in the last `days` days and still have no attendance mark. */
+export function unmarkedLectures(d, now = new Date(), days = 7) {
+  const date = today(now), time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const out = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const x = addDays(date, -i);
+    for (const c of d.courses) {
+      if (c.lecturesFrom && x < c.lecturesFrom) continue;
+      const ls = lecturesOn(c, x);
+      if (!ls.length || d.attendance.some(r => r.courseId === c.id && r.date === x)) continue;
+      if (x === date && ls[0].time > time) continue;
+      out.push({ course: c, date: x, time: ls[0].time });
+    }
+  }
+  return out;
+}
+/** Records attendance for a course on a date. Missing a lecture adds a make-up task due by the next lecture. */
+export function markAttendance(d, courseId, date, present, now = today()) {
+  const c = d.courses.find(x => x.id === courseId);
+  if (!c) throw Error('הקורס לא נמצא.');
+  let r = d.attendance.find(x => x.courseId === courseId && x.date === date);
+  if (!r) { r = { id: uid(), courseId, date, present, taskId: '' }; d.attendance.push(r); }
+  r.present = present;
+  const task = r.taskId && d.tasks.find(t => t.id === r.taskId);
+  if (present) {
+    if (task && !task.done) d.tasks = d.tasks.filter(t => t.id !== task.id);
+    if (!task || !task.done) r.taskId = '';
+    return r;
+  }
+  if (task) return r;
+  const due = nextLectureDate(c, date > now ? date : now) || addDays(date, 7);
+  const planned = addDays(now > date ? now : date, 1) <= due ? addDays(now > date ? now : date, 1) : due;
+  const shortD = new Date(date + 'T12:00:00').toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' });
+  const t = { id: uid(), courseId, title: `השלמת הרצאה מ-${shortD}`, date: due, planned, minutes: 90, done: false, kind: 'study', time: '', doneAt: '', ext: '', auto: false, repeat: '' };
+  d.tasks.push(t);
+  r.taskId = t.id;
+  return r;
+}
+/** Attendance summary for a course: only what was marked. */
+export function attendanceStats(d, courseId) {
+  const rs = d.attendance.filter(r => r.courseId === courseId);
+  const missed = rs.filter(r => !r.present);
+  const pending = missed.filter(r => { const t = r.taskId && d.tasks.find(x => x.id === r.taskId); return !t || !t.done; });
+  return { marked: rs.length, present: rs.length - missed.length, missed: missed.length, pending, madeUp: missed.length - pending.length };
+}
+
+// ---------- Grades, weighted average and target ----------
+/** Weighted average over courses that have both credits and a final grade, and what the rest need for the target. */
+export function gradeSummary(d, target = d.settings?.targetAvg ?? null) {
+  const withCredits = d.courses.filter(c => c.credits);
+  const graded = withCredits.filter(c => c.grade !== null && c.grade !== undefined);
+  const open = withCredits.filter(c => c.grade === null || c.grade === undefined);
+  const credits = graded.reduce((s, c) => s + c.credits, 0);
+  const sum = graded.reduce((s, c) => s + c.credits * c.grade, 0);
+  const avg = credits ? sum / credits : null;
+  const openCredits = open.reduce((s, c) => s + c.credits, 0);
+  let need = null;
+  if (target !== null && openCredits) need = (target * (credits + openCredits) - sum) / openCredits;
+  return { avg, credits, graded, open, openCredits, need, target, missingCredits: d.courses.filter(c => !c.archived && !c.credits).length };
 }

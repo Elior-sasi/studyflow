@@ -112,12 +112,16 @@ test('push subscribe/test/unsubscribe and cron send only real digests, dropping 
   assert.match(sent[0][1], /התראת בדיקה/);
   assert.equal((await store.subsFor('42')).length, 1, 'dead endpoint removed');
 
-  const today = israelDate(new Date());
-  await store.put('42', 'me@example.com', 0, { tasks: [{ title: 'להגיש', date: today, done: false, kind: 'assignment' }], courses: [] });
-  const c = createCronHandler({ env, store, sender });
-  assert.equal((await c.GET(req('GET', '/api/cron/reminders'))).status, 401);
+  const at = new Date('2026-12-10T08:15:00Z'); // 10:15 in Israel
+  const today = israelDate(at);
+  await store.put('42', 'me@example.com', 0, { tasks: [{ title: 'להגיש', date: today, done: false, kind: 'assignment' }], courses: [], settings: { reminderTime: '10:30' } });
+  let clock = new Date('2026-12-10T06:00:00Z');
+  const c = createCronHandler({ env, store, sender, now: () => clock });
   sent.length = 0;
-  assert.deepEqual(await (await c.GET(req('GET', '/api/cron/reminders', { ua: 'vercel-cron/1.0' }))).json(), { sent: 1, removed: 0 });
+  assert.equal((await (await c.GET(req('GET', '/api/cron/reminders'))).json()).sent, 0, 'not yet: 08:00 in Israel, chosen 10:30');
+  clock = at;
+  assert.deepEqual(await (await c.GET(req('GET', '/api/cron/reminders'))).json(), { sent: 1, removed: 0, hour: 10 });
+  assert.equal((await (await c.GET(req('GET', '/api/cron/reminders'))).json()).sent, 0, 'one summary a day, even if called again');
   assert.match(sent[0][1], /להגשה היום: להגיש/);
   await p.POST(req('POST', '/api/push', { session, body: { action: 'unsubscribe', endpoint: sub.endpoint } }));
   assert.equal((await store.subsFor('42')).length, 0);

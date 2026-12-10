@@ -4,10 +4,10 @@ import { mergeMoodle, slidesToMarkdown, emptyState, validate, migrate, validDate
 
 function fixture() {
   const d = emptyState();
-  d.courses.push({ id: 'c1', name: 'סטטיסטיקה', description: '', instructor: 'ד״ר כהן', color: 'blue', icon: 'chart', archived: false, examDate: '', ext: '' });
+  d.courses.push({ id: 'c1', name: 'סטטיסטיקה', description: '', instructor: 'ד״ר כהן', color: 'blue', icon: 'chart', archived: false, examDate: '', ext: '', lectures: [], lecturesFrom: '', credits: null, grade: null });
   d.notes.push({ id: 'n1', courseId: 'c1', title: 'סיכום', text: '# התפלגות נורמלית\nמוגדרת על ידי ממוצע וסטיית תקן\n\n# משפט הגבול המרכזי\nממוצעים של מדגמים גדולים מתקרבים להתפלגות נורמלית', updatedAt: '2026-11-04T10:00:00Z', position: 0, kind: 'summary' });
   d.questions.push({ id: 'q1', courseId: 'c1', prompt: 'שאלה', answer: 'תשובה' });
-  d.tasks.push({ id: 't1', courseId: 'c1', title: 'מטלה', date: '2026-11-05', planned: '2026-11-04', minutes: 20, done: false, kind: 'assignment', time: '', doneAt: '', ext: '', auto: false });
+  d.tasks.push({ id: 't1', courseId: 'c1', title: 'מטלה', date: '2026-11-05', planned: '2026-11-04', minutes: 20, done: false, kind: 'assignment', time: '', doneAt: '', ext: '', auto: false, repeat: '' });
   d.glossary.push({ id: 'g1', courseId: 'c1', term: 'ממוצע', original: 'Mean', definition: 'סכום חלקי מספר ערכים' });
   return d;
 }
@@ -229,4 +229,55 @@ test('Moodle merge imports only selected items and is idempotent', () => {
 test('generated slides become lesson cards', () => {
   const md = slidesToMarkdown([{ title: 'פתיחה', bullets: ['א', 'ב'], notes: '' }, { title: 'סיום', bullets: ['ג'] }]);
   assert.equal(md, '# פתיחה\n- א\n- ב\n\n# סיום\n- ג');
+});
+
+test('weekly task repeats once when completed', async () => {
+  const { toggleTask } = await import('../model.mjs');
+  const d = fixture();
+  d.tasks[0].repeat = 'weekly';
+  toggleTask(d, 't1', '2026-11-05');
+  assert.equal(d.tasks.length, 2);
+  assert.equal(d.tasks[1].date, '2026-11-12');
+  assert.equal(d.tasks[1].planned, '2026-11-11');
+  assert.equal(d.tasks[1].done, false);
+  toggleTask(d, 't1'); toggleTask(d, 't1');
+  assert.equal(d.tasks.length, 2, 'toggling again does not duplicate');
+  validate(JSON.parse(JSON.stringify(d)));
+});
+
+test('attendance: unmarked lectures, a missed lecture adds a make-up task due by the next lecture', async () => {
+  const { unmarkedLectures, markAttendance, attendanceStats, dailyDigest } = await import('../model.mjs');
+  const d = fixture();
+  Object.assign(d.courses[0], { lectures: [{ day: 0, time: '10:00' }, { day: 3, time: '12:00' }], lecturesFrom: '2026-12-01' });
+  const v = validate(JSON.parse(JSON.stringify(d)));
+  // Thursday 2026-12-10 at 09:00: Sunday 6.12 and Wednesday 9.12 took place
+  assert.deepEqual(unmarkedLectures(v, new Date('2026-12-10T09:00:00')).map(x => x.date), ['2026-12-06', '2026-12-09']);
+  markAttendance(v, 'c1', '2026-12-06', true, '2026-12-10');
+  markAttendance(v, 'c1', '2026-12-09', false, '2026-12-10');
+  const t = v.tasks.find(x => x.title.startsWith('השלמת הרצאה'));
+  assert.equal(t.date, '2026-12-13', 'due by the next lecture (Sunday)');
+  assert.equal(t.planned, '2026-12-11');
+  let s = attendanceStats(v, 'c1');
+  assert.deepEqual([s.marked, s.present, s.missed, s.pending.length], [2, 1, 1, 1]);
+  assert.match(dailyDigest(v, '2026-12-13', '2026-12-14').body, /הרצאות היום: סטטיסטיקה 10:00.*הרצאה אחת להשלמה/);
+  t.done = true;
+  s = attendanceStats(v, 'c1');
+  assert.equal(s.pending.length, 0); assert.equal(s.madeUp, 1);
+  // Correcting a mark to "present" removes an unfinished make-up task
+  t.done = false;
+  markAttendance(v, 'c1', '2026-12-09', true, '2026-12-10');
+  assert.equal(v.tasks.some(x => x.id === t.id), false);
+  validate(JSON.parse(JSON.stringify(v)));
+});
+
+test('grades: weighted average and what the remaining courses need for the target', async () => {
+  const { gradeSummary } = await import('../model.mjs');
+  const d = fixture();
+  d.courses[0].credits = 2; d.courses[0].grade = 80;
+  d.courses.push({ ...d.courses[0], id: 'c2', name: 'אלגברה', credits: 4, grade: null });
+  const g = gradeSummary(validate(JSON.parse(JSON.stringify(d))), 90);
+  assert.equal(g.avg, 80);
+  assert.equal(g.need, 95);
+  assert.equal(gradeSummary(d, null).need, null);
+  assert.throws(() => validate({ ...JSON.parse(JSON.stringify(d)), courses: [{ ...d.courses[0], grade: 101 }] }));
 });

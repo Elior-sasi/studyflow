@@ -5,7 +5,7 @@ import { icon, lumi, ICON_LABELS, COLOR_LABELS, googleG } from './icons.mjs';
 import {
   COLORS, ICONS, today, weekDates, monthGrid, formatMinutes, noteCards, noteProgress, courseProgress, overallCoverage,
   streak, periodStats, recommend, dayItems, reviewQueue, reviewDue, weeklyReport, stats, upcomingExams, readiness,
-  level, achievements, coursePath, conceptMap,
+  level, achievements, coursePath, conceptMap, WEEKDAYS, unmarkedLectures, attendanceStats, gradeSummary, todayLectures,
 } from './model.mjs';
 
 // ---------- small helpers ----------
@@ -15,6 +15,19 @@ export function fmtDate(s, opts = { weekday: 'long', day: 'numeric', month: 'lon
   return new Date(s + 'T12:00:00').toLocaleDateString('he-IL', opts);
 }
 const shortDate = s => fmtDate(s, { weekday: 'short', day: 'numeric', month: 'numeric' });
+const dayWord = s => (s === today() ? 'היום' : shortDate(s));
+/** One past lecture waiting for an attendance mark: two big buttons, each with a full spoken name. */
+function attendanceRow(st, x, showCourse = true) {
+  const what = `${showCourse ? x.course.name + ', ' : ''}הרצאה ${dayWord(x.date)} ב-${x.time}`;
+  return `<li class="att-row c-${esc(x.course.color)}">${showCourse ? tile(x.course) : ''}<span class="grow"><span class="title">${showCourse ? esc(x.course.name) : 'הרצאה'}</span><span class="sub">${esc(dayWord(x.date))} · ${esc(x.time)}</span></span>
+    <span class="att-btns">${btn(icon('check') + ' הייתי', 'att-yes', x.course.id + '|' + x.date, 'primary', `aria-label="${esc('הייתי: ' + what)}"`)}${btn('פספסתי', 'att-no', x.course.id + '|' + x.date, '', `aria-label="${esc('פספסתי: ' + what)}"`)}</span></li>`;
+}
+export function attendanceCard(st, list, { showCourse = true, limit = 4 } = {}) {
+  if (!list.length) return '';
+  return `<section class="card" aria-labelledby="att-h"><h2 id="att-h">היית בהרצאה?</h2>
+    <ul class="rows att-list">${list.slice(-limit).reverse().map(x => attendanceRow(st, x, showCourse)).join('')}</ul>
+    ${list.length > limit ? `<p class="muted small">ועוד ${list.length - limit} הרצאות לסימון בעמודי הקורסים.</p>` : '<p class="muted small">"פספסתי" מוסיף משימה להשלים את ההרצאה עד ההרצאה הבאה.</p>'}</section>`;
+}
 const btn = (label, action, id = '', cls = '', extra = '') => `<button type="button" class="${cls}" data-action="${action}" data-id="${esc(id)}" ${extra}>${label}</button>`;
 const course = (st, id) => st.courses.find(c => c.id === id);
 const courseName = (st, id) => course(st, id)?.name || (id ? 'קורס שהוסר' : 'כללי');
@@ -65,6 +78,7 @@ export function home(st, ui) {
     : `<p>${st.courses.length ? 'אין כרגע משימה פתוחה, שיעור שלא נקרא או חזרה שהגיע מועדה.' : 'עוד אין נתונים. אחרי שמוסיפים קורס וסיכום, לומי ימליץ על הצעד הבא לפי החומר, המשימות והחזרות שלך.'}</p>
       <div class="actions">${st.courses.length ? btn(icon('plus') + ' משימה חדשה', 'edit-task', '', 'primary') + btn('הוספת סיכום', 'edit-note', '') : btn(icon('plus') + ' הוספת קורס ראשון', 'edit-course', '', 'primary')}</div>`}
   </section>
+  ${attendanceCard(st, unmarkedLectures(st))}
   ${st.courses.length ? `${levelCard(st, { compact: true })}
   <nav class="learn-row" aria-label="לומדים בדרך אחרת">
     <a class="card learn-tile" href="#challenge/all">${icon('bolt')}<b>אתגר מהיר</b></a>
@@ -88,7 +102,7 @@ export function home(st, ui) {
 function taskRow(st, t) {
   const c = course(st, t.courseId), k = KIND[t.kind] || KIND.assignment;
   const late = !t.done && t.date && t.date < today();
-  const sub = [t.kind === 'break' ? '' : courseName(st, t.courseId), t.time, `${t.minutes} דקות`, t.auto ? 'תכנון אוטומטי' : '', t.date ? 'הגשה ' + shortDate(t.date) : '', late ? 'באיחור' : ''].filter(Boolean).join(' · ');
+  const sub = [t.kind === 'break' ? '' : courseName(st, t.courseId), t.time, `${t.minutes} דקות`, t.auto ? 'תכנון אוטומטי' : '', t.repeat === 'weekly' ? 'כל שבוע' : '', t.date ? 'הגשה ' + shortDate(t.date) : '', late ? 'באיחור' : ''].filter(Boolean).join(' · ');
   return `<button type="button" class="row-link ${t.done ? 'done' : ''}" data-action="edit-task" data-id="${esc(t.id)}">${tile(t.kind === 'break' ? { color: 'amber' } : c, t.kind === 'assignment' || t.kind === 'study' ? (c?.icon || k.icon) : k.icon)}<span class="grow"><span class="title">${esc(t.title)}</span><span class="sub">${esc(k.label)} · ${esc(sub)}</span></span>${late ? '<span class="badge warn">באיחור</span>' : ''}</button>`;
 }
 function courseRow(st, c) {
@@ -144,6 +158,18 @@ export function courses(st, ui) {
   ${hits.length ? `<h2 class="section-title">סיכומים שמתאימים לחיפוש</h2><ul class="rows">${hits.map(n => `<li><a class="row-link" href="#lesson/${esc(n.id)}">${tile(course(st, n.courseId), 'doc')}<span class="grow"><span class="title">${esc(n.title)}</span><span class="sub">${esc(courseName(st, n.courseId))}</span></span>${icon('chevron')}</a></li>`).join('')}</ul>` : ''}`;
 }
 
+function courseAttendance(st, c) {
+  if (!c.lectures?.length) return '';
+  const a = attendanceStats(st, c.id), waiting = unmarkedLectures(st, new Date(), 14).filter(x => x.course.id === c.id);
+  const when = c.lectures.slice().sort((x, y) => x.day - y.day).map(l => `${WEEKDAYS[l.day]} ${l.time}`).join(', ');
+  return `<section class="card c-${esc(c.color)}" aria-labelledby="attc-h"><h2 id="attc-h">נוכחות בהרצאות</h2>
+    <p class="muted" style="margin-top:0">הרצאות: ${esc(when)}</p>
+    ${a.marked ? `<p>הייתי ב-<b>${a.present}</b> מתוך ${a.marked} הרצאות שסומנו${a.madeUp ? ` · ${a.madeUp} הושלמו` : ''}</p>` : '<p>עוד לא סומנה נוכחות.</p>'}
+    ${a.pending.length ? `<p><span class="badge">${a.pending.length === 1 ? 'הרצאה אחת להשלמה' : a.pending.length + ' הרצאות להשלמה'}</span></p><ul class="rows">${a.pending.map(r => { const t = st.tasks.find(x => x.id === r.taskId); return t ? `<li>${taskRow(st, t)}</li>` : `<li class="muted">${esc(shortDate(r.date))}</li>`; }).join('')}</ul>
+      <div class="actions">${btn(icon('mic') + ' הקלטת הרצאה', 'go', '#record/' + c.id)}${btn(icon('sparkle') + ' לבקש מלומי סיכום', 'go', '#lumi')}</div>` : ''}
+    ${waiting.length ? `<h3 class="small-title">לסימון</h3><ul class="rows att-list">${waiting.slice().reverse().map(x => attendanceRow(st, x, false)).join('')}</ul>` : ''}
+  </section>`;
+}
 export function courseDetail(st, ui, id) {
   const c = course(st, id);
   if (!c) return notFound('הקורס לא נמצא. ייתכן שנמחק.');
@@ -158,6 +184,7 @@ export function courseDetail(st, ui, id) {
   <section class="card c-${esc(c.color)}" aria-labelledby="cov-h"><h2 id="cov-h">התקדמות בקורס</h2><p>${coverageText(p)}</p>${p.total ? progressBar(p.ratio, 'כיסוי חומר בקורס') : ''}<p class="muted">${formatMinutes(minutes)} למידה מתועדת · ${tasks.filter(t => !t.done).length} משימות פתוחות · ${qs.length} שאלות חזרה</p>
   <div class="actions">${btn(icon('timer') + ' התחלת זמן למידה', 'start-session', id, 'primary')}${btn(icon('edit') + ' עריכה', 'edit-course', id)}${btn(icon('archive') + (c.archived ? ' החזרה מארכיון' : ' העברה לארכיון'), 'archive-course', id)}${btn(icon('trash') + ' מחיקה', 'delete-course', id, 'danger')}</div></section>
 
+  ${courseAttendance(st, c)}
   ${notes.length || st.questions.some(q => q.courseId === id) ? readinessCard(st, id) : ''}
   ${notes.length || st.questions.some(q => q.courseId === id) || st.glossary.some(g => g.courseId === id) ? `<nav class="learn-row" aria-label="לומדים בדרך אחרת">
     <a class="card learn-tile" href="#path/${esc(id)}">${icon('path')}<b>המסלול שלי</b></a>
@@ -277,6 +304,7 @@ export function plan(st, ui) {
     ${d !== today() ? `<div class="actions" style="justify-content:center">${btn('חזרה להיום', 'day-today')}</div>` : ''}
     <div class="card day-total"><span style="display:flex;gap:.5rem;align-items:center">${icon('target')} זמן לימוד מתוכנן</span><b>${formatMinutes(planned)}</b></div>
     ${exams.map(c => `<div class="card c-${esc(c.color)}" style="display:flex;gap:.7rem;align-items:center">${tile(c, 'exam')}<b>מבחן: ${esc(c.name)}</b></div>`).join('')}
+    ${(() => { const ls = todayLectures(st, d); return ls.length ? `<ul class="rows" aria-label="הרצאות ביום הזה">${ls.map(x => `<li><a class="row-link c-${esc(x.course.color)}" href="#course/${esc(x.course.id)}">${tile(x.course)}<span class="grow"><span class="title">הרצאה: ${esc(x.course.name)}</span><span class="sub">${esc(x.time)}${x.mark ? (x.mark.present ? ' · הייתי' : ' · פספסתי') : ''}</span></span>${icon('chevron')}</a></li>`).join('')}</ul>` : ''; })()}
     ${items.length ? `<ul class="timeline" aria-label="המשימות של היום">${items.map(t => timelineItem(st, t)).join('')}</ul>` : '<div class="empty">אין משהו מתוכנן ליום הזה.</div>'}
     <div class="actions">${btn(icon('plus') + ' הוספה ליום הזה', 'task-on-date', d, 'primary')}${btn(icon('coffee') + ' הפסקה', 'break-on-date', d)}</div>
     ${unplanned.length ? `<h2 class="section-title">ממתינות לשיבוץ</h2><ul class="rows">${unplanned.map(t => `<li style="display:flex;gap:.5rem;align-items:center">${taskRow(st, t)}${btn('שיבוץ ליום הזה', 'plan-here', t.id)}</li>`).join('')}</ul>` : ''}`;
@@ -392,6 +420,23 @@ function ring(ratio, label) {
   const r = 52, len = 2 * Math.PI * r, off = len * (1 - (ratio ?? 0));
   return `<div class="ring" role="img" aria-label="${esc(label)}"><svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--teal)"/><stop offset="1" stop-color="var(--accent)"/></linearGradient></defs><circle cx="60" cy="60" r="${r}" fill="none" stroke="var(--track)" stroke-width="10"/>${ratio ? `<circle cx="60" cy="60" r="${r}" fill="none" stroke="url(#rg)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/>` : ''}</svg><div aria-hidden="true"><div class="pct">${ratio === null ? '-' : pct(ratio)}</div><div class="lbl">כיסוי כולל של החומר</div></div></div>`;
 }
+function gradesCard(st) {
+  const g = gradeSummary(st), fmt = n => (Math.round(n * 10) / 10).toString();
+  const rows = st.courses.filter(c => c.credits);
+  let verdict = '';
+  if (g.target !== null && g.need !== null) verdict = g.need > 100 ? `<p class="error" style="margin:0">כדי להגיע ל-${fmt(g.target)} צריך ${fmt(g.need)} בממוצע בקורסים שנשארו - זה מעל 100, כלומר היעד כבר לא בהישג יד.</p>`
+    : g.need <= 0 ? `<p style="margin:0"><span class="badge ok">היעד מובטח</span> גם בציון 0 בקורסים שנשארו, הממוצע יהיה ${fmt(g.target)} ומעלה.</p>`
+    : `<p style="margin:0">כדי להגיע ל-<b>${fmt(g.target)}</b> צריך ממוצע של <b>${fmt(g.need)}</b> ב-${g.openCredits} נקודות הזכות שנשארו.</p>`;
+  else if (g.target !== null && g.avg !== null) verdict = `<p style="margin:0">${g.avg >= g.target ? '<span class="badge ok">ביעד</span> ' : ''}הממוצע ${fmt(g.avg)}, היעד ${fmt(g.target)}. אין קורסים פתוחים עם נקודות זכות.</p>`;
+  return `<section class="card" aria-labelledby="gr-h"><h2 id="gr-h">ממוצע ויעד</h2>
+    ${rows.length ? `<p>ממוצע משוקלל: <b style="font-size:1.4rem">${g.avg === null ? 'עוד אין ציונים' : fmt(g.avg)}</b>${g.avg === null ? '' : ` <span class="muted">(${g.credits} נ"ז)</span>`}</p>
+      <ul class="rows">${rows.map(c => `<li><button type="button" class="row-link c-${esc(c.color)}" data-action="edit-course" data-id="${esc(c.id)}" aria-label="${esc(`${c.name}: ${c.credits} נקודות זכות, ${c.grade === null ? 'בלי ציון עדיין' : 'ציון ' + c.grade}. עריכה`)}">${tile(c)}<span class="grow"><span class="title">${esc(c.name)}</span><span class="sub">${c.credits} נ"ז</span></span><b>${c.grade === null ? '-' : c.grade}</b></button></li>`).join('')}</ul>`
+      : '<p>כדי לחשב ממוצע, מוסיפים לכל קורס נקודות זכות, וכשמגיע - גם ציון סופי (בעריכת הקורס).</p>'}
+    <label for="target-avg">יעד ממוצע (רשות)</label><input id="target-avg" type="number" inputmode="decimal" min="40" max="100" step="0.5" value="${st.settings.targetAvg ?? ''}" data-setting="targetAvg" style="max-width:10rem">
+    ${verdict}
+    ${g.missingCredits && rows.length ? `<p class="muted small">${g.missingCredits} קורסים בלי נקודות זכות לא נכללים בחישוב.</p>` : ''}
+  </section>`;
+}
 export function progress(st, ui) {
   const period = ui.period, ps = periodStats(st, period), cov = overallCoverage(st), days = streak(st);
   const periodName = { week: 'השבוע', month: 'החודש', all: 'מאז ההתחלה' }[period];
@@ -409,6 +454,7 @@ export function progress(st, ui) {
     ${ring(cov.ratio, cov.ratio === null ? 'כיסוי חומר: אין עדיין כרטיסי שיעור' : `כיסוי כולל של החומר: ${pct(cov.ratio)}, ${cov.read} מתוך ${cov.total} כרטיסים נקראו`)}
   </section>
   ${levelCard(st)}
+  ${gradesCard(st)}
   ${cov.ratio === null ? '<p class="muted small">הכיסוי מחושב מכרטיסי שיעור שסומנו כנקראו. אחרי שמוסיפים סיכום וקוראים אותו, האחוז יופיע כאן.</p>' : ''}
   <section class="card" aria-labelledby="period-h"><h2 id="period-h">${periodName}</h2>
     <p>${formatMinutes(ps.minutes)} למידה מתועדת · ${ps.cardsRead} כרטיסים נקראו · ${ps.tasksDone} משימות הושלמו</p>
@@ -448,10 +494,12 @@ export function more(st, ui, env) {
     ${push.support === 'install' ? '<p>באייפון, התראות זמינות רק כשהאפליקציה מותקנת במסך הבית: בספארי לוחצים שיתוף > "הוסף למסך הבית", ופותחים משם.</p>'
       : push.support === 'unsupported' ? '<p>הדפדפן הזה לא תומך בהתראות.</p>'
       : push.support === 'denied' ? '<p>ההתראות חסומות עבור האתר. אפשר לאפשר אותן בהגדרות הדפדפן או המכשיר.</p>'
-      : push.support === 'native' ? (push.on ? `<p><span class="badge ok">פועל</span> כל בוקר ב-7:30 מגיעה התראה מהטלפון עצמו עם המבחנים, ההגשות והמשימות של היום ומחר - רק כשיש משהו. עובד גם בלי אינטרנט ובלי חשבון.</p><div class="actions">${btn('התראת בדיקה', 'push-test')}${btn('כיבוי', 'push-disable')}</div>`
-        : `<p>תזכורת בוקר יומית ב-7:30 עם מה שחשוב היום: מבחנים, הגשות ומשימות מתוכננות. נוצרת בטלפון עצמו, בלי צורך בחשבון.</p><div class="actions">${btn(icon('timer') + ' הפעלת תזכורת בוקר', 'push-enable', '', 'primary')}</div>`)
-      : push.on ? `<p><span class="badge ok">פועל</span> כל בוקר בסביבות 7:00 מגיעה התראה עם המבחנים, ההגשות והמשימות של היום ומחר - רק כשיש משהו.</p><div class="actions">${btn('שליחת התראת בדיקה', 'push-test')}${btn('כיבוי', 'push-disable', '', 'danger')}</div>`
-      : `<p>תזכורת בוקר יומית עם מה שחשוב היום: מבחנים, הגשות ומשימות מתוכננות. נשלחת מהשרת לפי הנתונים המסונכרנים${acc ? '' : ', ולכן דורשת התחברות'}.</p><div class="actions">${btn(icon('timer') + ' הפעלת תזכורת בוקר', 'push-enable', '', 'primary', acc ? '' : 'disabled')}</div>`}
+      : push.support === 'native' ? (push.on ? `<p><span class="badge ok">פועל</span> כל יום ב-${esc(s.reminderTime)} מגיעה התראה מהטלפון עצמו עם המבחנים, ההגשות והמשימות של היום ומחר - רק כשיש משהו. עובד גם בלי אינטרנט ובלי חשבון.</p><div class="actions">${btn('התראת בדיקה', 'push-test')}${btn('כיבוי', 'push-disable')}</div>`
+        : `<p>סיכום יומי בשעה שבוחרים, עם מה שחשוב היום: מבחנים, הגשות ומשימות מתוכננות. נוצרת בטלפון עצמו, בלי צורך בחשבון.</p><div class="actions">${btn(icon('timer') + ' הפעלת תזכורת בוקר', 'push-enable', '', 'primary')}</div>`)
+      : push.on ? `<p><span class="badge ok">פועל</span> כל יום בסביבות ${esc(s.reminderTime.slice(0, 2))}:00 מגיעה התראה עם המבחנים, ההגשות והמשימות של היום ומחר - רק כשיש משהו.</p><div class="actions">${btn('שליחת התראת בדיקה', 'push-test')}${btn('כיבוי', 'push-disable', '', 'danger')}</div>`
+      : `<p>סיכום יומי בשעה שבוחרים, עם מה שחשוב היום: הרצאות, מבחנים, הגשות ומשימות מתוכננות. נשלחת מהשרת לפי הנתונים המסונכרנים${acc ? '' : ', ולכן דורשת התחברות'}.</p><div class="actions">${btn(icon('timer') + ' הפעלת תזכורת בוקר', 'push-enable', '', 'primary', acc ? '' : 'disabled')}</div>`}
+    ${['install', 'unsupported', 'denied'].includes(push.support) ? '' : `<label for="reminder-time">שעת הסיכום היומי</label><input id="reminder-time" type="time" step="60" value="${esc(s.reminderTime)}" data-setting="reminderTime" style="max-width:10rem">
+    <p class="hint">${push.support === 'native' ? 'ההתראה נוצרת בטלפון בדיוק בשעה הזו.' : 'בדפדפן ההתראה נשלחת מהשרת, בתוך השעה שנבחרה (הדקות לא מדויקות).'} כוללת הרצאות של היום, הגשות, מבחנים והרצאות להשלמה.</p>`}
   </section>
   <ul class="rows">
     <li><a class="row-link" href="#lumi">${lumi(44)}<span class="grow"><span class="title">לומי</span><span class="sub">${ai.verified ? 'לומי החכם פעיל' : 'לומי בסיסי'}</span></span>${icon('chevron')}</a></li>
@@ -514,6 +562,10 @@ export function courseFields(st, c) {
   return `<label for="f-name">שם הקורס</label><input id="f-name" name="name" required maxlength="150" value="${esc(c?.name)}">
   <label for="f-instructor">מרצה (רשות)</label><input id="f-instructor" name="instructor" maxlength="150" value="${esc(c?.instructor)}">
   <label for="f-examDate">מועד מבחן (רשות)</label><input id="f-examDate" name="examDate" type="date" value="${esc(c?.examDate)}">
+  <fieldset class="lec-days"><legend>ימי הרצאות (רשות)</legend><p class="hint" style="margin-top:0">לפי זה האפליקציה שואלת אם היית בהרצאה, ומוסיפה משימת השלמה כשמפספסים.</p>
+    ${WEEKDAYS.slice(0, 6).map((n, day) => { const l = c?.lectures?.find(x => x.day === day); return `<div class="lec-row"><label class="check"><input type="checkbox" name="lec-${day}" value="1" ${l ? 'checked' : ''}> <span>יום ${n}</span></label><label class="sr-only" for="f-lec-${day}">שעת ההרצאה ביום ${n}</label><input id="f-lec-${day}" name="lec-time-${day}" type="time" value="${esc(l?.time || '')}"></div>`; }).join('')}</fieldset>
+  <div class="two"><div><label for="f-credits">נקודות זכות (רשות)</label><input id="f-credits" name="credits" type="number" inputmode="decimal" step="0.5" min="0.5" max="30" value="${c?.credits ?? ''}"></div>
+  <div><label for="f-grade">ציון סופי (כשיש)</label><input id="f-grade" name="grade" type="number" inputmode="numeric" min="0" max="100" value="${c?.grade ?? ''}"></div></div>
   <label for="f-description">תיאור או סילבוס קצר (רשות)</label><textarea id="f-description" name="description" maxlength="1000" rows="3">${esc(c?.description)}</textarea>
   <fieldset><legend>צבע</legend><div class="swatches">${COLORS.map(x => `<label class="c-${x}"><input type="radio" name="color" value="${x}" ${x === color ? 'checked' : ''}><span class="swatch" aria-hidden="true"></span>${COLOR_LABELS[x]}</label>`).join('')}</div></fieldset>
   <fieldset><legend>סמל</legend><div class="swatches">${ICONS.map(x => `<label><input type="radio" name="icon" value="${x}" ${x === ic ? 'checked' : ''}>${icon(x)} ${ICON_LABELS[x]}</label>`).join('')}</div></fieldset>`;

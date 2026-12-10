@@ -130,7 +130,8 @@ export async function scheduleMornings(data, digestFor) {
   for (let i = 0; i < 14; i++) {
     const at = new Date();
     at.setDate(at.getDate() + i);
-    at.setHours(MORNING.hour, MORNING.minute, 0, 0);
+    const [h, m] = (data?.settings?.reminderTime || '').split(':').map(Number);
+    at.setHours(Number.isInteger(h) ? h : MORNING.hour, Number.isInteger(m) ? m : MORNING.minute, 0, 0);
     if (at <= new Date()) continue;
     const d = digestFor(data, at);
     if (d) list.push({ id: 1000 + i, title: d.title, body: d.body, largeBody: d.body, schedule: { at, allowWhileIdle: true }, extra: { hash: '#plan' } });

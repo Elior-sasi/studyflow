@@ -549,3 +549,16 @@ body.gate #tabbar, body.gate #timer-bar { display: none; }
   .home-grid > .home-side > .section-title:first-child { margin-top: 0; }
   .home-grid > .home-courses { grid-row: 6; }
 }
+
+/* ---------- Timetable, attendance, grades ---------- */
+.lec-days .lec-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; padding: .2rem 0; }
+.lec-days .lec-row .check { flex: 1 1 8rem; margin: 0; }
+.lec-days .lec-row input[type="time"] { flex: 0 1 9rem; min-width: 0; margin: 0; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: 0 1rem; }
+.att-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .6rem 0; border-top: 1px solid var(--glass-border); }
+.att-list > .att-row:first-child { border-top: 0; }
+.att-row .grow { flex: 1 1 9rem; min-width: 0; display: flex; flex-direction: column; }
+.att-row .title { font-weight: 650; }
+.att-row .sub { color: var(--muted); font-size: .9rem; }
+.att-btns { display: flex; gap: .5rem; flex: 0 1 auto; flex-wrap: wrap; }
+.att-btns button { min-height: 44px; }

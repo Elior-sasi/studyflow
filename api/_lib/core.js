@@ -102,6 +102,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS sf_state (sub text PRIMARY KEY, email text NOT NULL, version integer NOT NULL, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())`,
   `CREATE TABLE IF NOT EXISTS sf_usage (day text NOT NULL, sub text NOT NULL, kind text NOT NULL, amount integer NOT NULL DEFAULT 0, PRIMARY KEY (day, sub, kind))`,
   `CREATE TABLE IF NOT EXISTS sf_push (endpoint text PRIMARY KEY, sub text NOT NULL, keys jsonb NOT NULL, hour smallint NOT NULL DEFAULT 7, created_at timestamptz NOT NULL DEFAULT now())`,
+  `ALTER TABLE sf_push ADD COLUMN IF NOT EXISTS sent_day text`,
 ];
 export function neonStore(sql) {
   let ready = null;
@@ -132,7 +133,8 @@ export function neonStore(sql) {
       if (Math.random() < 0.02) await sql.query("DELETE FROM sf_usage WHERE day < $1", [israelDate(new Date(), -7)]);
     },
     async subsFor(sub) { await init(); return (await sql.query('SELECT endpoint, keys FROM sf_push WHERE sub = $1', [sub])).map(r => ({ endpoint: r.endpoint, keys: r.keys })); },
-    async allSubs() { await init(); return (await sql.query('SELECT p.endpoint, p.keys, p.sub, s.data FROM sf_push p LEFT JOIN sf_state s ON s.sub = p.sub')).map(r => ({ endpoint: r.endpoint, keys: r.keys, sub: r.sub, data: r.data })); },
+    async allSubs() { await init(); return (await sql.query('SELECT p.endpoint, p.keys, p.sub, p.sent_day, s.data FROM sf_push p LEFT JOIN sf_state s ON s.sub = p.sub')).map(r => ({ endpoint: r.endpoint, keys: r.keys, sub: r.sub, sentDay: r.sent_day || '', data: r.data })); },
+    async markSent(endpoint, day) { await init(); await sql.query('UPDATE sf_push SET sent_day = $2 WHERE endpoint = $1', [endpoint, day]); },
   };
 }
 /** In-memory store with the same contract, for tests and local development. */
@@ -154,7 +156,8 @@ export function memoryStore() {
     async usage(day, sub, kind) { let mine = 0, total = 0; for (const [k, v] of usage) { const [d, s, t] = k.split('|'); if (d === day && t === kind) { total += v; if (s === sub) mine += v; } } return { mine, total }; },
     async addUsage(day, sub, kind, amount) { const k = [day, sub, kind].join('|'); usage.set(k, (usage.get(k) || 0) + amount); },
     async subsFor(sub) { return [...subs.values()].filter(s => s.sub === sub).map(({ endpoint, keys }) => ({ endpoint, keys })); },
-    async allSubs() { return [...subs.values()].map(s => ({ ...s, data: states.get(s.sub)?.data || null })); },
+    async allSubs() { return [...subs.values()].map(s => ({ ...s, sentDay: s.sentDay || '', data: states.get(s.sub)?.data || null })); },
+    async markSent(endpoint, day) { const s = subs.get(endpoint); if (s) s.sentDay = day; },
   };
 }
 
@@ -171,6 +174,10 @@ export async function defaultStore(env) {
 export function israelDate(now = new Date(), offsetDays = 0) {
   const d = new Date(now.getTime() + offsetDays * 86400_000);
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+/** Hour of the day in Israel (0-23). */
+export function israelHour(now = new Date()) {
+  return Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hourCycle: 'h23' }).format(now));
 }
 export function digest(data, now = new Date()) {
   return dailyDigest(data, israelDate(now), israelDate(now, 1));

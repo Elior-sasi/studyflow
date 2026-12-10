@@ -1,0 +1,11 @@
+name: Daily summary reminders
+# Calls the reminder endpoint every hour; each device gets its summary once a day, in the hour its owner chose.
+on:
+  schedule: [{ cron: '2 * * * *' }]
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: curl -fsS --max-time 60 https://studyflow-elior-sasi.vercel.app/api/cron/reminders

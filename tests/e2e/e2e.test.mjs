@@ -656,6 +656,34 @@ test('no runtime errors were logged', () => {
   assert.deepEqual(errors.filter(e => !/net::ERR_INTERNET_DISCONNECTED|Failed to fetch|ERR_FAILED|status of 401/.test(e)), []);
 });
 
+test('timetable, attendance with a make-up task and grade target', async () => {
+  await go('courses');
+  await page.getByRole('button', { name: /הוספת קורס|קורס חדש/ }).first().click();
+  await page.getByLabel('שם הקורס').fill('פיזיקה');
+  // A lecture every day at 00:01, so one has always already taken place today
+  for (let day = 0; day < 6; day++) {
+    await page.locator(`input[name="lec-${day}"]`).check();
+    await page.getByLabel(new RegExp('שעת ההרצאה ביום ' + ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי'][day])).fill('00:01');
+  }
+  await page.getByLabel('נקודות זכות (רשות)').fill('4');
+  await save();
+  await page.waitForURL(/#course\//);
+  await page.getByRole('heading', { name: 'נוכחות בהרצאות' }).waitFor();
+  await axe('course with timetable');
+  const isSaturday = await page.evaluate(() => new Date().getDay() === 6);
+  if (!isSaturday) {
+    await page.getByRole('button', { name: /^פספסתי: הרצאה היום/ }).click();
+    await page.getByText('הרצאה אחת להשלמה').waitFor();
+    assert.match(await main().innerText(), /השלמת הרצאה מ-/);
+  }
+  await go('progress');
+  await page.getByRole('heading', { name: 'ממוצע ויעד' }).waitFor();
+  await page.getByLabel('יעד ממוצע (רשות)').fill('90');
+  await page.getByLabel('יעד ממוצע (רשות)').press('Tab');
+  await page.getByText(/כדי להגיע ל-90 צריך ממוצע של 90/).waitFor();
+  await axe('progress with grades');
+});
+
 test('computer screen: side menu with Lumi, two-column home, no horizontal scroll', async () => {
   await page.setViewportSize({ width: 1440, height: 900 });
   try {

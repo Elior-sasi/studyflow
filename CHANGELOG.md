@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.0 - 2026-12-10
+
+- **Lecture timetable and attendance**: each course can list its lecture days and times. Lectures that already took place ask "היית בהרצאה?" on the home screen and in the course (`unmarkedLectures`, new `attendance` list). "פספסתי" adds a make-up task due by the next lecture (`markAttendance`); correcting to "הייתי" removes an unfinished one. The course shows attended / marked / to make up. Lectures also appear in the plan's day view.
+- **Weekly tasks**: a task can repeat every week; completing it adds next week's copy once (`toggleTask`).
+- **Grades and target**: credits and final grade per course, weighted average, and the average the remaining courses need for a chosen target (`gradeSummary`).
+- **Daily summary at a chosen time**: `settings.reminderTime`. The Android app schedules it at that exact time; on the web the server sends it within that hour. `/api/cron/reminders` now sends each device at most one summary a day in its owner's hour (new `sf_push.sent_day`), so it is safe to call hourly - `.github/workflows/reminders.yml` does that. The summary now includes today's lectures and lectures to make up.
+- Editing a course no longer drops its Moodle link.
+- More screen: connection buttons no longer squeeze to one letter per line.
+
 ## 0.9.0 - 2026-11-30
 
 - **Learning experience**: points and 8 levels from real study actions, 7 achievements with how-to-earn text (`level`, `achievements` in `model.mjs`, new `games` list in schema v3). Per-course path of lessons (done / current / next / later) ending in a course challenge. Quick challenge: 10 multiple-choice questions from the question bank, glossary and summary definitions, 10 points per answer with a streak bonus; bank questions also record a review. Practice games: flip cards and match pairs. Concept map per lesson: cards and their terms colored by mastery, with the same map as an accessible list (the drawing is hidden from screen readers). Focus mode: big timer, ambient rain or noise generated on the device (`fx.mjs`, no audio files), screen kept awake, tab bar hidden.
